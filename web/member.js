@@ -97,6 +97,7 @@ const kitchen=(()=>{
  <p>ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
  <p>เอาเครื่องหมายเปิดรับออเดอร์ออกเพื่อพักรับชั่วคราว ออเดอร์เดิมยังดำเนินการต่อได้</p>
  <button>บันทึกเวลาร้าน</button> <span role="status" id="result14"></span></form>`)
+ host.append(prefs)
  function populate(h){
    el('accept14').checked=h.enabled;el('all14').checked=h.allDay
    el('open14').value=h.open;el('close14').value=h.close
@@ -113,7 +114,6 @@ const kitchen=(()=>{
      shopHours=x.hours;times();status.textContent='บันทึกแล้ว · '+el('availability').textContent
    }catch(e){status.textContent=e.message}finally{button.disabled=false}
  }
- host.append(prefs)
  let page=0,seq=0,ctx,on=false,previous=new Map(),due=new Set(),follow=true
  const day=el('day12'),out=el('result12'),sound=el('sound12'),live=el('live12')
  const today=()=>new Date(Date.now()+25200000).toISOString().slice(0,10)
