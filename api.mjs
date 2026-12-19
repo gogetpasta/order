@@ -22,6 +22,32 @@ if(me&&!!staff!==(me.name.startsWith('@')))me=null
 const session=(t,ttl)=>key+'='+t+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+ttl
 let config=JSON.parse((await one("SELECT val FROM config WHERE key='line'"))?.val||'{}')
 const owner=staff&&me?.name===shop
+const protectedOps=['configLine','newStaff','menu']
+if(op==='unlockSettings'||op==='lockSettings'||protectedOps.includes(op)){
+ if(!owner)return fail('เฉพาะเจ้าของร้านเท่านั้น')
+ const scope='!settings:'+token
+ const {grant}=JSON.parse(raw)
+ if(op==='unlockSettings'){
+   const limit=await one('SELECT * FROM attempts WHERE name=?',shop)
+   if(limit?.count>=6&&limit.untiltime>now)return fail('กรุณารอ 5 นาทีแล้วลองอีกครั้ง')
+   const user=await one('SELECT hash,salt FROM users WHERE name=?',shop)
+   if(typeof password!=='string'||password.length>100||password.length<8||await hash(password,user.salt)!==user.hash){
+     await run('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(name) DO UPDATE SET count=CASE WHEN untiltime<? THEN 1 ELSE count+1 END,untiltime=excluded.untiltime',shop,now+300000,now)
+     return fail('รหัสผ่านเจ้าของร้านไม่ถูกต้อง')
+   }
+   await run('DELETE FROM attempts WHERE name=?',shop)
+   await run('DELETE FROM sessions WHERE name=?',scope)
+   const key=crypto.randomUUID()
+   await run('INSERT INTO sessions VALUES(?,?,?)',key,scope,now+300000)
+   return json({grant:key,sheetsConfigured:!!(env.SHEETS_SECRET&&env.SHEETS_WEBHOOK?.startsWith('https://script.google.com/macros/s/'))})
+ }
+ if(typeof grant!=='string'||!await one('SELECT token FROM sessions WHERE token=? AND name=? AND expires>?',grant,scope,now))
+   return fail('กรุณาออกจากตั้งค่าและยืนยันรหัสเจ้าของร้านใหม่')
+ if(op==='lockSettings'){
+   await run('DELETE FROM sessions WHERE token=? AND name=?',grant,scope)
+   return json({})
+ }
+}
 async function record(username,action){
 let eventid=crypto.randomUUID()
 await run('INSERT INTO logins VALUES(?,?,?,?)',eventid,username,action,now)
