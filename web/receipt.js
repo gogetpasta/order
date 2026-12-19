@@ -97,7 +97,7 @@ async function payment(id){
  const url='https://promptpay.io/0896905945/'+o.sum
  show('ชำระเงิน '+code(o),`<div id="pay">
  <strong>฿${o.sum.toLocaleString('th-TH',{minimumFractionDigits:2})}</strong>
- <b>พร้อมเพย์ 089-690-5945</b><p id="timeLeft"></p>
+ <b>ชำระผ่านพร้อมเพย์</b><p id="timeLeft"></p>
  <img id="qrpay" alt="QR พร้อมเพย์สำหรับยอด ${o.sum} บาท">
  <p id="badQR" hidden>โหลด QR ไม่สำเร็จ <button class="soft" id="retry14">ลองอีกครั้ง</button></p>
  <p class="tip14"><b>แคปหน้าจอ QR Code นี้</b><br>เปิดแอปธนาคาร เลือกสแกนจากรูปภาพ<br>ตรวจชื่อผู้รับและยอดเงินก่อนโอน</p>
