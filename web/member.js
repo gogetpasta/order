@@ -25,6 +25,7 @@ el('authForm').onsubmit=async e=>{
 e.preventDefault();let f=e.target,fd=new FormData(f),password=fd.get('pass'),msg=el('err')
 if(reg&&password!==fd.get('again')){msg.textContent='รหัสผ่านทั้งสองช่องไม่ตรงกัน';return}
 f.querySelector('button').disabled=true
+if(staff)kitchen.prepareSound()
 try{await api(reg?'register':'login',{staff,setupKey:fd.get('setupKey'),name:fd.get('user'),password});pop.close()
 if(staff){await staffTools();await refresh(2)}
 else{let info=await api('info');me=info.me;profile=info.profile;home();if(after==='checkout')check();else historyPage()}}
@@ -63,6 +64,11 @@ const kitchen=(()=>{
  const host=el('tools'),prefs=document.createElement('div')
  prefs.append(el('lineTools'),el('settings'))
  host.insertAdjacentHTML('beforeend',`<style>
+ body.quiet17{background:#ed001c;min-height:100vh}
+ body.quiet17 header,body.quiet17 #tools{background:#fff;border-radius:16px;padding:14px}
+ body.quiet17 #desk{color:#fff;font-weight:bold}
+ body.quiet17 #desk .order{color:#31233e;font-weight:normal}
+ #warning17{background:#a50016;color:white;padding:16px;border-radius:12px;font-weight:800;text-align:center;line-height:1.55}
  #tools .row12{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
  #tools button{font-size:15px;padding:10px 15px}
  #tools .row12 input{width:auto;max-width:100%}
@@ -84,7 +90,7 @@ const kitchen=(()=>{
  #tools .tab12{border-bottom:1px solid #dfdbe6;padding-bottom:12px}
  </style><div class="row12 tab12" id="tabs12"></div>
  <div class="row12 actions13"><small id="live12" role="status"></small><button id="sound12" class="soft">เปิดเสียงแจ้งเตือน</button><button class="soft" id="reload12">รีเฟรช</button></div>
- <div id="event12" aria-live="polite"></div>
+ <div hidden role="alert" id="warning17"></div><div id="event12" aria-live="polite"></div>
  <div id="report12" hidden><div class="row12"><label>วันที่สั่ง <input type="date" id="day12"></label><button id="today12" class="soft">วันนี้</button></div><div id="result12"></div></div>`)
  prefs.insertAdjacentHTML('afterbegin','<p id="sheet13"></p>')
  prefs.hidden=true
@@ -160,7 +166,7 @@ const kitchen=(()=>{
  function select(i){
    if(i===3&&!settingsGrant)return
    if(page===3&&i!==3)lock()
-   page=i;seq++;desk.hidden=i!==0;prefs.hidden=i!==3;el('report12').hidden=i!==1&&i!==2
+   page=i;displaySound();seq++;desk.hidden=i!==0;prefs.hidden=i!==3;el('report12').hidden=i!==1&&i!==2
    tabs.forEach((b,j)=>b.className=i===j?'chosen':'soft')
    if(i===1||i===2)report()
  }
@@ -215,16 +221,48 @@ const kitchen=(()=>{
      t+=.24
    }
  }
- sound.onclick=async()=>{
+ let wanted=false,active=false
+ const warning=el('warning17')
+ function displaySound(){
+   on=active&&wanted&&ctx?.state==='running'
+   const muted=active&&view===2&&!on
+   document.body.classList.toggle('quiet17',muted&&page===0)
+   warning.hidden=!muted
+   warning.textContent=muted?(wanted?'⚠ ยังเล่นเสียงไม่ได้ • กด “เปิดเสียงแจ้งเตือน” เพื่อเริ่มใช้งาน':'⚠ ปิดเสียงแจ้งเตือนอยู่ • กรุณาเฝ้าหน้าจอเพื่อไม่ให้พลาดออเดอร์และการแจ้งโอน'):''
+   sound.textContent=on?'ปิดเสียงแจ้งเตือน':'เปิดเสียงแจ้งเตือน'
+ }
+ function prepareSound(){
+   wanted=true
    try{
-     if(!on){ctx??=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume()}
-     if(view!==2)return
-     on=!on;sound.textContent=on?'ปิดเสียงแจ้งเตือน':'เปิดเสียงแจ้งเตือน'
-     if(on)play([0])
-   }catch{on=false;sound.textContent='เปิดเสียงไม่ได้ ลองอีกครั้ง'}
+     if(!ctx||ctx.state==='closed'){
+       ctx=new (window.AudioContext||window.webkitAudioContext)()
+       ctx.onstatechange=displaySound
+     }
+     if(ctx.state!=='running')Promise.resolve(ctx.resume()).then(displaySound,displaySound)
+   }catch{}
+   displaySound()
+ }
+ function stopSound(){
+   wanted=false
+   const old=ctx;ctx=null
+   if(old){old.onstatechange=null;try{old.close().catch(()=>{})}catch{}}
+   displaySound()
+ }
+ sound.onclick=()=>{
+   if(view!==2)return
+   if(on){stopSound();return}
+   prepareSound()
+   const current=ctx
+   if(on)play([0])
+   else if(current)current.onstatechange=()=>{
+     displaySound()
+     if(on&&current===ctx){current.onstatechange=displaySound;play([0])}
+   }
  }
  function update(initial=false){
    if(initial){
+     active=true
+     if(!wanted)prepareSound()
      previous.clear();due.clear();follow=true;day.value=today();select(0)
      tabs[3].hidden=el('settings').hidden;el('event12').textContent=''
    }
@@ -251,8 +289,8 @@ const kitchen=(()=>{
  }
  setInterval(()=>{if(view===2){checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view===2)refresh(2,true)})
- return {update,reportIfOpen(){if(page===1||page===2)report()},
-   reset(){lock();page=0;seq++;on=false;sound.textContent='เปิดเสียงแจ้งเตือน';out.replaceChildren();previous.clear();due.clear()},
+ return {prepareSound,update,reportIfOpen(){if(page===1||page===2)report()},
+   reset(){lock();page=0;seq++;active=false;stopSound();out.replaceChildren();previous.clear();due.clear()},
    ok(){live.textContent='อัปเดตล่าสุด '+clock(Date.now())+' น. · ทุก 10 วินาที'},
    error(){live.textContent='อัปเดตคิวไม่ได้ • กรุณาตรวจอินเทอร์เน็ตแล้วกดรีเฟรช'}}
 })()
