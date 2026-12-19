@@ -18,29 +18,31 @@ nav,#desk{width:min(1100px,92%);margin:18px auto}nav{display:flex;gap:4px}nav bu
 let data=[['คาร์โบนารา','Bacon Carbonara',159],['โบโลเนสเนื้อ','Beef Bolognese',169],['ผัดพริกแห้งกุ้ง','Shrimp Aglio e Olio',189],['ครีมเห็ดทรัฟเฟิล','Truffle Mushroom',179]]
 let rows=[],sum=0,n=0
 const el=id=>document.getElementById(id),cart=el('cart'),pop=el('pop'),slot=el('slot')
-function serviceWindow(h,now){
+function serviceWindow(h,now,prep=10){
  if(!h.enabled)return null
- if(h.allDay)return now+86400000
- const offset=25200000,day=86400000
+ const step=900000
+ if(h.allDay)return {first:Math.ceil(now/step)*step,close:now+86400000,early:false}
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
- let base=Math.floor((now+offset)/day)*day-offset
+ const day=86400000,base=Math.floor((now+25200000)/day)*day-25200000
  let open=base+at(h.open),close=base+at(h.close)
  if(close<open){if(now<close)open-=day;else close+=day}
- return now>=open&&now<close?close:null
+ if(now>=close)return null
+ return {first:open+Math.max(1,Math.ceil(prep/15))*step,close,early:now<open}
 }
 let shopHours=null
 function times(){
- const old=slot.value,now=Date.now(),h=shopHours,end=h&&serviceWindow(h,now)
+ const old=slot.value,now=Date.now(),h=shopHours,service=h&&serviceWindow(h,now,lead()-10),end=service?.close
  const earliest=now+lead()*60000,step=900000
  slot.replaceChildren()
  const add=t=>slot.add(new Option(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),String(t)))
  if(end){
-   for(let t=Math.ceil(earliest/step)*step;t<=end;t+=step)add(t)
-   if(!h.allDay&&end%step&&end>=earliest)add(end)
+   const first=service.first
+   for(let t=first+Math.max(0,Math.ceil((earliest-first)/step))*step;t<=end;t+=step)add(t)
+   if(!h.allDay&&end>=first&&(end-first)%step&&end>=earliest)add(end)
  }
  const ok=slot.options.length>0
  const hours=h?(h.allDay?'24 ชั่วโมง':h.open+'–'+h.close+' น.'):''
- const label=!h?'กำลังตรวจสอบเวลาเปิดร้าน':!h.enabled?'พักรับออเดอร์ชั่วคราว':!end?'ร้านปิดอยู่':!ok?'ปิดรับแล้ววันนี้ • เวลาเตรียมอาหารไม่พอ':'เปิดรับออเดอร์'
+ const label=!h?'กำลังตรวจสอบเวลาเปิดร้าน':!h.enabled?'พักรับออเดอร์ชั่วคราว':!end?'ร้านปิดอยู่':!ok?'ปิดรับแล้ววันนี้ • เวลาเตรียมอาหารไม่พอ':service.early?'สั่งล่วงหน้าได้ • รับได้ตั้งแต่ '+new Date(+slot.options[0].value).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'})+' น. • เวลาเปิดร้าน':'เปิดรับออเดอร์'
  el('availability').textContent=label+(hours?' · '+hours:'')
  el('availability').style.color=ok?'#216149':'#9b4116'
  if(!ok)slot.add(new Option(label,''))

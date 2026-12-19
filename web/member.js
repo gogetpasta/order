@@ -90,11 +90,11 @@ const kitchen=(()=>{
  prefs.hidden=true
  prefs.insertAdjacentHTML('afterbegin',`<form class="order" id="hours14" style="margin:14px 0">
  <h2>เวลาเปิด–ปิดร้าน</h2>
- <label><input style="width:auto" type="checkbox" id="accept14"> เปิดรับออเดอร์ในเวลาทำการ</label>
+ <label><input style="width:auto" type="checkbox" id="accept14"> เปิดรับออเดอร์ รวมถึงสั่งล่วงหน้าก่อนร้านเปิด</label>
  <p><label><input style="width:auto" type="checkbox" id="all14"> เปิด 24 ชั่วโมง</label></p>
  <div class="row12"><label>เปิด <input type="time" required id="open14"></label>
  <label>ปิด <input type="time" required id="close14"></label></div>
- <p>ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
+ <p>เริ่มนัดรับหลังเปิดร้าน 15 นาที หรือช้ากว่านั้นตามเวลาเตรียมอาหาร ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
  <p>เอาเครื่องหมายเปิดรับออเดอร์ออกเพื่อพักรับชั่วคราว ออเดอร์เดิมยังดำเนินการต่อได้</p>
  <button>บันทึกเวลาร้าน</button> <span role="status" id="result14"></span></form>`)
  host.append(prefs)
