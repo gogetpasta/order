@@ -2,5 +2,12 @@
   "name": "order",
   "main": "dist/_worker.js",
   "compatibility_date": "2026-01-01",
-  "workers_dev": true
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gogetpasta-db",
+      "database_id": "5d5089d1-cb78-4437-976a-89d88cd4b18a"
+    }
+  ]
 }
