@@ -1,6 +1,8 @@
 let me=null,ready=false,nonce='',busy=false,version=0
 const dt=t=>new Date(t).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Bangkok'})
+let settingsGrant=''
 async function api(op,args={}){
+if(args.staff&&['menu','configLine','newStaff'].includes(op))args.grant=settingsGrant
 let r=await fetch('/api',{method:'POST',headers:{'x-pasta':'1','Content-Type':'application/json'},body:JSON.stringify({op,...args})})
 if(!r.ok)throw Error('เชื่อมต่อระบบไม่ได้')
 let x=await r.json()
@@ -73,21 +75,66 @@ const kitchen=(()=>{
  #tools .archive summary{line-height:1.7}
  #tools .archive div{padding-bottom:14px}
  #tools #event12{color:#954107;font-weight:bold}
+ #tools #gear13{margin-left:auto;font-size:18px;background:transparent;color:#705f7c;padding:3px;width:36px;height:36px}
+ #tools #gear13:hover,#tools #gear13.chosen{background:#eae4ef}
+ #tools .actions13{justify-content:flex-end}
+ #tools #live12{margin-right:auto}
+ #bad13{color:#a32132}
+ @media(max-width:580px){#tools .tab12{gap:3px}#tools .tab12 button{padding:9px 7px;font-size:13px}#tools #live12{width:100%}}
  #tools .tab12{border-bottom:1px solid #dfdbe6;padding-bottom:12px}
  </style><div class="row12 tab12" id="tabs12"></div>
- <div class="row12"><button id="sound12" class="soft">เปิดเสียงแจ้งเตือน</button><button class="soft" id="reload12">รีเฟรช</button><small id="live12" role="status"></small></div>
+ <div class="row12 actions13"><small id="live12" role="status"></small><button id="sound12" class="soft">เปิดเสียงแจ้งเตือน</button><button class="soft" id="reload12">รีเฟรช</button></div>
  <div id="event12" aria-live="polite"></div>
  <div id="report12" hidden><div class="row12"><label>วันที่สั่ง <input type="date" id="day12"></label><button id="today12" class="soft">วันนี้</button></div><div id="result12"></div></div>`)
+ prefs.insertAdjacentHTML('afterbegin','<p id="sheet13"></p>')
+ prefs.hidden=true
  host.append(prefs)
  let page=0,seq=0,ctx,on=false,previous=new Map(),due=new Set(),follow=true
  const day=el('day12'),out=el('result12'),sound=el('sound12'),live=el('live12')
  const today=()=>new Date(Date.now()+25200000).toISOString().slice(0,10)
  const money=n=>'฿'+n.toLocaleString('th-TH',{maximumFractionDigits:2})
  const number=id=>'#P'+String(id).padStart(3,'0')
- const tabs=['คิวครัว','ประวัติออเดอร์','ยอดขาย','ตั้งค่า'].map((name,i)=>{
+ const tabs=['คิวครัว','ประวัติออเดอร์','ยอดขาย','⚙︎'].map((name,i)=>{
    const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);el('tabs12').append(b);return b
  })
+ tabs[3].id='gear13'
+ tabs[3].title='ตั้งค่าเฉพาะเจ้าของร้าน'
+ tabs[3].setAttribute('aria-label',tabs[3].title)
+ tabs[3].onclick=()=>{
+   if(page===3){select(0);return}
+   show('ยืนยันเจ้าของร้าน',`<form id="verify13"><label>รหัสผ่านเจ้าของร้าน<input type="password" required maxlength="100" autocomplete="off"></label><p role="alert" id="bad13"></p><button class="wide">เข้าตั้งค่า</button></form>`)
+   const f=el('verify13'),field=f.querySelector('input'),submit=f.querySelector('button')
+   field.focus()
+   f.onsubmit=async e=>{
+     e.preventDefault()
+     if(submit.disabled)return
+     submit.disabled=true
+     try{
+       const x=await api('unlockSettings',{staff:true,password:field.value})
+       if(view!==2||!pop.open||!f.isConnected||!x.grant)return
+       field.value='';pop.close()
+       settingsGrant=x.grant
+       el('sheet13').textContent='การส่งข้อมูลสมาชิกไป Google Sheets • '+(x.sheetsConfigured?'ตั้งค่าตัวแปรแล้ว โปรดตรวจแถวล่าสุดในชีตเพื่อยืนยันการรับข้อมูล':'ยังตั้งค่าไม่ครบ')+' · ล็อกอัตโนมัติใน 5 นาที'
+       select(3)
+       lockTimer=setTimeout(()=>{if(page===3)select(0)},300000)
+     }catch(err){el('bad13').textContent=err.message;field.value=''}
+     finally{submit.disabled=false}
+   }
+ }
+ let lockTimer
+ function lock(){
+   clearTimeout(lockTimer)
+   const grant=settingsGrant;settingsGrant=''
+   prefs.hidden=true
+   prefs.querySelectorAll('details').forEach(d=>d.open=false)
+   el('createStaff')?.reset()
+   el('sheet13').textContent=''
+   if(grant)api('lockSettings',{staff:true,grant}).catch(()=>{})
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&page===3)select(0)})
  function select(i){
+   if(i===3&&!settingsGrant)return
+   if(page===3&&i!==3)lock()
    page=i;seq++;desk.hidden=i!==0;prefs.hidden=i!==3;el('report12').hidden=i!==1&&i!==2
    tabs.forEach((b,j)=>b.className=i===j?'chosen':'soft')
    if(i===1||i===2)report()
@@ -176,7 +223,7 @@ const kitchen=(()=>{
  setInterval(()=>{if(view===2){checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view===2)refresh(2,true)})
  return {update,reportIfOpen(){if(page===1||page===2)report()},
-   reset(){seq++;on=false;sound.textContent='เปิดเสียงแจ้งเตือน';out.replaceChildren();previous.clear();due.clear()},
+   reset(){lock();page=0;seq++;on=false;sound.textContent='เปิดเสียงแจ้งเตือน';out.replaceChildren();previous.clear();due.clear()},
    ok(){live.textContent='อัปเดตล่าสุด '+clock(Date.now())+' น. · ทุก 10 วินาที'},
    error(){live.textContent='อัปเดตคิวไม่ได้ • กรุณาตรวจอินเทอร์เน็ตแล้วกดรีเฟรช'}}
 })()
