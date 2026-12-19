@@ -4,10 +4,10 @@ async function api(op,args={}){
 let r=await fetch('/api',{method:'POST',headers:{'x-pasta':'1','Content-Type':'application/json'},body:JSON.stringify({op,...args})})
 if(!r.ok)throw Error('เชื่อมต่อระบบไม่ได้')
 let x=await r.json()
-if(x.expired){if(!args.staff){me=null;profile=null};home()}
+if(x.expired){if(args.staff&&view===2)alert('หมดเวลาเข้าสู่ระบบร้านค้า กรุณาเข้าสู่ระบบอีกครั้ง');if(!args.staff){me=null;profile=null};home()}
 if(x.error)throw Error(x.error)
 return x}
-function home(){version++;orders=[];tab(0);el('account').textContent=me?displayName():'เข้าสู่ระบบ';el('gear').hidden=false;el('tools').hidden=true;el('account').hidden=false;el('customerNav').hidden=false}
+function home(){kitchen.reset();version++;orders=[];tab(0);el('account').textContent=me?displayName():'เข้าสู่ระบบ';el('gear').hidden=false;el('tools').hidden=true;el('account').hidden=false;el('customerNav').hidden=false}
 async function init(){
 try{let x=await api('info');me=x.me;profile=x.profile;lineConfig=x.config;source.value=x.link;await loadMenu(x.link?'link':'sample');ready=true;home();await resumeLine()}
 catch(e){el('notice').textContent='เชื่อมต่อไม่ได้ กรุณาโหลดหน้าใหม่';el('menu').replaceChildren()}}
@@ -33,11 +33,12 @@ async function historyPage(){await refresh(1)}
 async function refresh(v,auto=false){
 let ver=version
 try{let x=await api('list',{staff:v===2});if(ver!==version)return
+if(auto&&v===2){kitchen.ok()}
 if(auto&&JSON.stringify(x.orders)===JSON.stringify(orders))return
 orders=x.orders
-if(auto){draw();return}
-version++;tab(v);el('tools').hidden=v!==2;el('customerNav').hidden=v===2;el('account').hidden=v===2;el('gear').hidden=v===2}
-catch(e){if(!auto)alert(e.message)}}
+if(auto){draw();if(v===2){kitchen.update();kitchen.reportIfOpen()}return}
+version++;tab(v);el('tools').hidden=v!==2;el('customerNav').hidden=v===2;el('account').hidden=v===2;el('gear').hidden=v===2;if(v===2)kitchen.update(true)}
+catch(e){if(!auto)alert(e.message);else if(v===2)kitchen.error()}}
 async function finish(){
 if(busy)return
 let customer=el('buyer').value.trim(),phone=el('phone').value.replace(/[ -]/g,'');if(!customer||!/^0[0-9]{8,9}$/.test(phone))return alert('กรุณาตรวจชื่อและเบอร์โทร')
@@ -50,11 +51,135 @@ async function act(id,next){
 if(next===3&&!el('ok'+id).checked)return alert('โปรดยืนยันการตรวจยอดก่อน')
 if(next===7&&!confirm('ปฏิเสธรายการนี้หรือไม่'))return
 let ver=version
-try{let x=await api('act',{staff:view===2,id,next});if(ver===version){orders=x.orders;draw()}}catch(e){alert(e.message)}}
+try{let x=await api('act',{staff:view===2,id,next});if(ver===version){version++;orders=x.orders;draw();if(view===2)kitchen.update()}}catch(e){alert(e.message)}}
 async function storeMenu(sampleMode){
 let link=sampleMode?'':source.value.trim()
 await loadMenu(link?'link':'sample')
 if(!sampleMode&&el('share').hidden)return
 try{await api('menu',{staff:true,link});source.value=link;statusBox.textContent='บันทึกเมนูแล้ว'}catch(e){statusBox.textContent=e.message}}
+const kitchen=(()=>{
+ const host=el('tools'),prefs=document.createElement('div')
+ prefs.append(el('lineTools'),el('settings'))
+ host.insertAdjacentHTML('beforeend',`<style>
+ #tools .row12{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+ #tools button{font-size:15px;padding:10px 15px}
+ #tools .row12 input{width:auto;max-width:100%}
+ #tools .chosen{background:#674578;color:white}
+ #tools .metric{padding:20px;border-radius:18px;background:white;border:1px solid #e2dfeb}
+ #tools .metric b{display:block;font-size:30px;color:#674578;margin-top:6px}
+ #tools .metric:first-child{background:#482f59;color:white}
+ #tools .metric:first-child b{color:#ffc77a}
+ #tools .archive{background:white;border-radius:14px;margin:10px 0;padding:0 16px;overflow-wrap:anywhere}
+ #tools .archive summary{line-height:1.7}
+ #tools .archive div{padding-bottom:14px}
+ #tools #event12{color:#954107;font-weight:bold}
+ #tools .tab12{border-bottom:1px solid #dfdbe6;padding-bottom:12px}
+ </style><div class="row12 tab12" id="tabs12"></div>
+ <div class="row12"><button id="sound12" class="soft">เปิดเสียงแจ้งเตือน</button><button class="soft" id="reload12">รีเฟรช</button><small id="live12" role="status"></small></div>
+ <div id="event12" aria-live="polite"></div>
+ <div id="report12" hidden><div class="row12"><label>วันที่สั่ง <input type="date" id="day12"></label><button id="today12" class="soft">วันนี้</button></div><div id="result12"></div></div>`)
+ host.append(prefs)
+ let page=0,seq=0,ctx,on=false,previous=new Map(),due=new Set(),follow=true
+ const day=el('day12'),out=el('result12'),sound=el('sound12'),live=el('live12')
+ const today=()=>new Date(Date.now()+25200000).toISOString().slice(0,10)
+ const money=n=>'฿'+n.toLocaleString('th-TH',{maximumFractionDigits:2})
+ const number=id=>'#P'+String(id).padStart(3,'0')
+ const tabs=['คิวครัว','ประวัติออเดอร์','ยอดขาย','ตั้งค่า'].map((name,i)=>{
+   const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);el('tabs12').append(b);return b
+ })
+ function select(i){
+   page=i;seq++;desk.hidden=i!==0;prefs.hidden=i!==3;el('report12').hidden=i!==1&&i!==2
+   tabs.forEach((b,j)=>b.className=i===j?'chosen':'soft')
+   if(i===1||i===2)report()
+ }
+ async function report(before=Number.MAX_SAFE_INTEGER){
+   const token=++seq,hist=page===1,first=before===Number.MAX_SAFE_INTEGER
+   if(follow)day.value=today()
+   if(first)out.textContent='กำลังโหลด…'
+   try{
+     const x=await api('report',{staff:true,day:day.value,...(hist?{before}:{})})
+     if(token!==seq||view!==2)return
+     if(!hist){
+       const {total,bills}=x.sales
+       out.innerHTML='<h2>ยอดขาย · '+esc(day.value)+'</h2><div class="board">'+
+       [['ยอดขาย',money(total)],['ส่งมอบแล้ว',bills+' บิล'],['เฉลี่ยต่อบิล',money(bills?total/bills:0)]].map(([a,b])=>'<div class="metric">'+a+'<b>'+b+'</b></div>').join('')+'</div><p>เฉพาะบิลที่ส่งมอบแล้ว แยกตามวันที่สั่ง (เวลาไทย) รวมบิลทดสอบที่ส่งมอบแล้ว</p>'
+       return
+     }
+     if(first)out.innerHTML='<h2>ประวัติออเดอร์</h2>'
+     el('more12')?.remove()
+     for(const o of x.history){
+       const d=document.createElement('details');d.className='archive'
+       const title=document.createElement('summary')
+       title.textContent=[number(o.id),clock(o.created)+' น.',o.customer,money(o.sum),labels[o.s]].join('  ·  ')
+       d.append(title)
+       for(const line of ['นัดรับ '+dt(o.pick),...o.items.map(([n,a,t])=>n+' × '+a+' '+t)]){
+         const p=document.createElement('div');p.textContent=line;d.append(p)
+       }
+       out.append(d)
+     }
+     if(!x.history.length&&first)out.append('ไม่มีรายการย้อนหลังในวันนี้')
+     if(x.more){
+       const b=document.createElement('button');b.id='more12';b.textContent='ดูรายการก่อนหน้า'
+       b.onclick=()=>{b.disabled=true;report(x.history.at(-1).id)};out.append(b)
+     }
+   }catch(e){if(token===seq)out.textContent='โหลดรายงานไม่ได้ กรุณากดรีเฟรช'}
+ }
+ day.onchange=()=>{follow=false;report()}
+ el('today12').onclick=()=>{follow=true;report()}
+ el('reload12').onclick=()=>{refresh(2,true);if(page===1||page===2)report()}
+ function play(types){
+   if(!on||!ctx)return
+   let t=ctx.currentTime
+   for(const k of types){
+     for(const hz of [[660,880],[1046,1318,1568],[880,587,880,587]][k]){
+       const osc=ctx.createOscillator(),gain=ctx.createGain()
+       osc.frequency.value=hz;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.18,t+.012);gain.gain.exponentialRampToValueAtTime(.0001,t+.27)
+       osc.connect(gain);gain.connect(ctx.destination);osc.start(t);osc.stop(t+.28);t+=.19
+     }
+     t+=.24
+   }
+ }
+ sound.onclick=async()=>{
+   try{
+     if(!on){ctx??=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume()}
+     if(view!==2)return
+     on=!on;sound.textContent=on?'ปิดเสียงแจ้งเตือน':'เปิดเสียงแจ้งเตือน'
+     if(on)play([0])
+   }catch{on=false;sound.textContent='เปิดเสียงไม่ได้ ลองอีกครั้ง'}
+ }
+ function update(initial=false){
+   if(initial){
+     previous.clear();due.clear();follow=true;day.value=today();select(0)
+     tabs[3].hidden=el('settings').hidden;el('event12').textContent=''
+   }
+   live.textContent='อัปเดตล่าสุด '+clock(Date.now())+' น. · ทุก 10 วินาที'
+   const types=new Set(),messages=[],now=new Map()
+   for(const o of orders){
+     const key=o.s+'/'+o.sent
+     if(!initial&&!previous.has(o.id)&&[0,1].includes(o.s)){types.add(0);messages.push('ออเดอร์ใหม่ '+number(o.id))}
+     if(o.s===2&&previous.get(o.id)!==key){types.add(1);messages.push('รอตรวจสลิป '+number(o.id))}
+     now.set(o.id,key)
+   }
+   previous=now
+   tabs[0].textContent='คิวครัว ('+orders.filter(o=>o.s<6||o.s===9).length+')'
+   if(messages.length)el('event12').textContent=messages.join(' · ')
+   else if(!initial)el('event12').textContent=''
+   play(types);checkDue()
+ }
+ function checkDue(){
+   const hit=orders.filter(o=>o.s===3&&o.start<=Date.now()&&!due.has(o.id))
+   if(hit.length){
+     hit.forEach(o=>due.add(o.id));play([2])
+     el('event12').textContent='ถึงเวลาเริ่มปรุง '+hit.map(o=>number(o.id)).join(', ')
+   }
+ }
+ setInterval(()=>{if(view===2){checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view===2)refresh(2,true)})
+ return {update,reportIfOpen(){if(page===1||page===2)report()},
+   reset(){seq++;on=false;sound.textContent='เปิดเสียงแจ้งเตือน';out.replaceChildren();previous.clear();due.clear()},
+   ok(){live.textContent='อัปเดตล่าสุด '+clock(Date.now())+' น. · ทุก 10 วินาที'},
+   error(){live.textContent='อัปเดตคิวไม่ได้ • กรุณาตรวจอินเทอร์เน็ตแล้วกดรีเฟรช'}}
+})()
+
 setInterval(()=>{if(view&&!document.hidden)refresh(view,true)},10000)
 init()
