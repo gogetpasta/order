@@ -1,3 +1,13 @@
+function serviceWindow(h,now){
+ if(!h.enabled)return null
+ if(h.allDay)return now+86400000
+ const offset=25200000,day=86400000
+ const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
+ let base=Math.floor((now+offset)/day)*day-offset
+ let open=base+at(h.open),close=base+at(h.close)
+ if(close<open){if(now<close)open-=day;else close+=day}
+ return now>=open&&now<close?close:null
+}
 const enc=new TextEncoder(),shop='@store'
 async function hash(pass,salt){
 let key=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveBits'])
@@ -22,7 +32,7 @@ if(me&&!!staff!==(me.name.startsWith('@')))me=null
 const session=(t,ttl)=>key+'='+t+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+ttl
 let config=JSON.parse((await one("SELECT val FROM config WHERE key='line'"))?.val||'{}')
 const owner=staff&&me?.name===shop
-const protectedOps=['configLine','newStaff','menu']
+const protectedOps=['saveHours','configLine','newStaff','menu']
 if(op==='unlockSettings'||op==='lockSettings'||protectedOps.includes(op)){
  if(!owner)return fail('เฉพาะเจ้าของร้านเท่านั้น')
  const scope='!settings:'+token
@@ -39,7 +49,7 @@ if(op==='unlockSettings'||op==='lockSettings'||protectedOps.includes(op)){
    await run('DELETE FROM sessions WHERE name=?',scope)
    const key=crypto.randomUUID()
    await run('INSERT INTO sessions VALUES(?,?,?)',key,scope,now+300000)
-   return json({grant:key,sheetsConfigured:!!(env.SHEETS_SECRET&&env.SHEETS_WEBHOOK?.startsWith('https://script.google.com/macros/s/'))})
+   return json({hours:await getHours(),grant:key,sheetsConfigured:!!(env.SHEETS_SECRET&&env.SHEETS_WEBHOOK?.startsWith('https://script.google.com/macros/s/'))})
  }
  if(typeof grant!=='string'||!await one('SELECT token FROM sessions WHERE token=? AND name=? AND expires>?',grant,scope,now))
    return fail('กรุณาออกจากตั้งค่าและยืนยันรหัสเจ้าของร้านใหม่')
@@ -47,6 +57,19 @@ if(op==='unlockSettings'||op==='lockSettings'||protectedOps.includes(op)){
    await run('DELETE FROM sessions WHERE token=? AND name=?',grant,scope)
    return json({})
  }
+}
+async function getHours(){
+ const saved=await one("SELECT val FROM config WHERE key='hours'")
+ return saved?JSON.parse(saved.val):{enabled:true,allDay:true,open:'',close:''}
+}
+if(op==='hours')return json({hours:await getHours()})
+if(op==='saveHours'){
+ const {enabled,open,close,allDay}=JSON.parse(raw).hours||{}
+ const valid=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)
+ if(typeof enabled!=='boolean'||typeof allDay!=='boolean'||(!allDay&&(!valid(open)||!valid(close)||open===close)))return fail('กรุณาเลือกเวลาเปิดและปิดที่ต่างกัน')
+ const hours={enabled,allDay,open:valid(open)?open:'',close:valid(close)?close:''}
+ await run("INSERT OR REPLACE INTO config VALUES('hours',?)",JSON.stringify(hours))
+ return json({hours})
 }
 async function record(username,action){
 let eventid=crypto.randomUUID()
@@ -83,7 +106,7 @@ let user='line:'+v.sub,t=crypto.randomUUID()
 await run("INSERT INTO users(name,hash,salt,joined,lastlogin) VALUES(?,'','',?,?) ON CONFLICT(name) DO UPDATE SET visits=visits+1,lastlogin=excluded.lastlogin",user,now,now)
 await run('INSERT INTO sessions VALUES(?,?,?)',t,user,now+604800000)
 await record(user,'line_login');return json({},session(t,604800))}
-if(op==='info')return json({owner,config,profile:me&&!staff?await one('SELECT customer,phone FROM profiles WHERE name=?',me.name):null,me,setup:!(await one('SELECT name FROM users WHERE name=?',shop)),link:(await one("SELECT val FROM config WHERE key='menu'"))?.val||''})
+if(op==='info')return json({hours:await getHours(),owner,config,profile:me&&!staff?await one('SELECT customer,phone FROM profiles WHERE name=?',me.name):null,me,setup:!(await one('SELECT name FROM users WHERE name=?',shop)),link:(await one("SELECT val FROM config WHERE key='menu'"))?.val||''})
 if(op==='logout'){if(me)await record(me.name,'logout');await run('DELETE FROM sessions WHERE token=?',token);return json({},session('',0))}
 if(staff&&op==='register'){
 if(!env.OWNER_SETUP_KEY||env.OWNER_SETUP_KEY.length<24||JSON.parse(raw).setupKey!==env.OWNER_SETUP_KEY)return fail('ตรวจสอบรหัสตั้งค่าครั้งแรก OWNER_SETUP_KEY ใน Cloudflare')}
@@ -111,12 +134,29 @@ let g=cookie(req,'pguest')
 if(!/^[a-f0-9-]{36}$/.test(g)){g=crypto.randomUUID();guestCookie='pguest='+g+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=15552000'}
 me={name:'guest:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(g))),n=>n.toString(16).padStart(2,'0')).join('')}}
 if(!me)return json({expired:true,error:'กรุณาเข้าสู่ระบบอีกครั้ง'})
-if(op==='report'){
+if(op==='cancelOrder'){
+ if(!staff||!me.name.startsWith('@'))return fail('เฉพาะพนักงานร้าน')
+ const {reason,expected}=JSON.parse(raw)
+ if(!Number.isSafeInteger(id)||![0,1,2,3,4,5,9].includes(expected)||typeof reason!=='string'||!reason.trim()||reason.trim().length>160)
+   return fail('กรุณาระบุเหตุผลไม่เกิน 160 ตัวอักษร')
+ const changed=await one(`UPDATE orders SET s=10,payload=json_set(payload,'$.cancelReason',?,'$.cancelAt',?,'$.cancelFrom',?,'$.cancelBy',?)
+   WHERE id=? AND s=? AND (s!=1 OR deadline>?) RETURNING id`,reason.trim(),now,expected,me.name,id,expected,now)
+ if(!changed)return fail('สถานะออเดอร์เปลี่ยนแล้ว กรุณารีเฟรชและตรวจสอบอีกครั้ง')
+}
+if(op==='report'||op==='salesPdf'){
   if(!staff||!me.name.startsWith('@'))return fail('สำหรับพนักงานเท่านั้น')
   const {day,before}=JSON.parse(raw)
   if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('ตรวจสอบวันที่')
   const from=Date.parse(day+'T00:00:00+07:00'),until=from+86400000
   if(!Number.isFinite(from))return fail('ตรวจสอบวันที่')
+  if(op==='salesPdf'){
+    if(!owner)return fail('เฉพาะเจ้าของร้านเท่านั้น')
+    const data=await sql(`SELECT id,created,json_extract(payload,'$.sum') AS amount,json_extract(payload,'$.pick') AS pick,
+      (SELECT sum(json_extract(value,'$[0]')) FROM json_each(orders.payload,'$.items')) AS units
+      FROM orders WHERE s=6 AND created>=? AND created<? ORDER BY created,id`,from,until).all()
+    const cancelled=await one('SELECT count(*) AS n FROM orders WHERE s=10 AND created>=? AND created<?',from,until)
+    return new Response(dailyPdf(day,data.results,cancelled.n),{headers:{'Content-Type':'application/pdf','Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="GO-GET-PASTA-'+day+'.pdf"'}})
+  }
   if(before===undefined){
     const sales=await one(`SELECT count(*) AS bills,coalesce(sum(json_extract(payload,'$.sum')),0) AS total
       FROM orders WHERE s=6 AND created>=? AND created<?`,from,until)
@@ -124,10 +164,10 @@ if(op==='report'){
   }
   if(!Number.isSafeInteger(before)||before<1)return fail('ตรวจสอบหน้า')
   const rows=await sql(`SELECT id,created,s,payload FROM orders WHERE created>=? AND created<? AND id<?
-    AND (s IN (6,7,8) OR (s=1 AND deadline<=?)) ORDER BY id DESC LIMIT 21`,from,until,before,now).all()
+    AND (s IN (6,7,8,10) OR (s=1 AND deadline<=?)) ORDER BY id DESC LIMIT 21`,from,until,before,now).all()
   const history=rows.results.slice(0,20).map(r=>{
-    const {sum,pick,items,customer}=JSON.parse(r.payload)
-    return {id:r.id,created:r.created,s:r.s===1?8:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
+    const {sum,pick,items,customer,cancelBy,cancelAt,cancelReason,cancelFrom}=JSON.parse(r.payload)
+    return {cancelBy,cancelAt,cancelReason,cancelFrom,id:r.id,created:r.created,s:r.s===1?8:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
   })
   return json({history,more:rows.results.length>20})
 }
@@ -135,7 +175,7 @@ if(op==='menu'&&owner){if(link&&!/^https:\/\/docs\.google\.com\/spreadsheets\/d\
 if(op==='create'&&!staff){
 let {pick,items,nonce,customer,phone}=order
 if(typeof customer!=='string'||!customer.trim()||customer.length>60||/[<>]/.test(customer)||typeof phone!=='string'||!/^0[0-9]{8,9}$/.test(phone))return fail('กรุณาตรวจชื่อและเบอร์โทร')
-if(!Number.isSafeInteger(pick)||pick>now+5*3600000||!Array.isArray(items)||!items.length||items.length>40||typeof nonce!=='string'||nonce.length>80)return fail('ตรวจสอบรายการและเวลารับอีกครั้ง')
+if(!Number.isSafeInteger(pick)||!Array.isArray(items)||!items.length||items.length>40||typeof nonce!=='string'||nonce.length>80)return fail('ตรวจสอบรายการและเวลารับอีกครั้ง')
 let key=me.name+':'+nonce
 let prior=await one('SELECT id FROM orders WHERE nonce=?',key)
 if(!prior){
@@ -150,7 +190,10 @@ let selections=d[4].map((g,j)=>g.values[opts[j]])
 if(d[0]!==a||selections.map(v=>v[0]).join(' · ')!==t||selections.reduce((x,v)=>x+v[1],d[2])!==u)return fail('เมนูหรือราคาเปลี่ยน กรุณาโหลดเมนูใหม่')
 sum+=n*u;prep=Math.max(prep,d[5])}
 let start=pick-prep*60000
-if(start<=now||sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
+const hours=await getHours(),stamp=Date.now(),closing=serviceWindow(hours,stamp)
+if(!closing)return fail('ร้านปิดรับออเดอร์แล้ว กรุณาเลือกเวลาใหม่เมื่อร้านเปิด')
+if(pick>closing||(pick%900000!==0&&(hours.allDay||pick!==closing)))return fail('เวลารับอยู่นอกช่วงที่ร้านกำหนด กรุณาเลือกใหม่')
+if(start<=stamp||sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
 await run('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?)',me.name,now,Math.min(start,now+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
 if(op==='act'){
@@ -158,7 +201,61 @@ let o=await one('SELECT * FROM orders WHERE id=?',id)
 if(!o||!(staff?({0:[1,7],2:[3,9],3:[4],4:[5],5:[6]})[o.s]?.includes(next):o.name===me.name&&next===2&&(o.s===9||o.s===1&&o.deadline>now)))return fail('สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่')
 let end=next===1?Math.min(now+600000,JSON.parse(o.payload).start):o.deadline
 if(next===1&&end<=now)return fail('เลยเวลาเริ่มปรุงแล้ว')
-await run('UPDATE orders SET s=?,deadline=?,sent=? WHERE id=? AND s=?',next,end,next===2?now:o.sent,id,o.s)}
-let result=await (staff?sql('SELECT * FROM orders WHERE s NOT IN (6,7,8) AND (s!=1 OR deadline>?) ORDER BY id DESC',now):sql('SELECT * FROM orders WHERE name=? ORDER BY id DESC',me.name)).all()
-return json({createdId,orders:result.results.map(o=>({...JSON.parse(o.payload),id:o.id,created:o.created,s:o.s===1&&o.deadline<=now?8:o.s,end:o.deadline,sent:o.sent}))},guestCookie)
+if(!await one('UPDATE orders SET s=?,deadline=?,sent=? WHERE id=? AND s=? RETURNING id',next,end,next===2?now:o.sent,id,o.s))return fail('สถานะเปลี่ยนแล้ว กรุณารีเฟรชอีกครั้ง')}
+let result=await (staff?sql('SELECT * FROM orders WHERE s NOT IN (6,7,8,10) AND (s!=1 OR deadline>?) ORDER BY id DESC',now):sql('SELECT * FROM orders WHERE name=? ORDER BY id DESC',me.name)).all()
+return json({createdId,orders:result.results.map(o=>({...JSON.parse(o.payload),cancelBy:undefined,id:o.id,created:o.created,s:o.s===1&&o.deadline<=now?8:o.s,end:o.deadline,sent:o.sent}))},guestCookie)
 }catch{return fail('บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง')}}}
+
+// Text-only PDF. All dynamic fields come from numbers or an ISO date.
+function dailyPdf(day,rows,cancelled){
+ const sum=rows.reduce((v,r)=>v+Math.round(r.amount*100),0)
+ const fmt=n=>(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+ const time=t=>new Date(t+25200000).toISOString().slice(11,16)
+ const size=20,pages=Math.max(1,Math.ceil(rows.length/size))
+ const objects=['','<< /Type /Catalog /Pages 2 0 R >>','',
+ '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>']
+ const kids=[]
+ for(let page=0;page<pages;page++){
+   const plum='.25 .14 .31',soft='.38 .34 .43',orange='.93 .39 .04',white='1 1 1'
+   let s=''
+   const box=(x,y,w,h,c)=>s+=c+' rg '+x+' '+(842-y-h)+' '+w+' '+h+' re f\n'
+   const text=(x,y,v,n=11,bold=false,color=plum)=>s+=color+' rg BT /F'+(bold?2:1)+' '+n+' Tf '+x+' '+(842-y)+' Td ('+v+') Tj ET\n'
+   const right=(x,y,v)=>text(x-String(v).length*6.12,y,v,11,true)
+   box(38,36,24,4,orange)
+   text(38,62,'GO GET PASTA!',15,true,plum)
+   text(405,62,'BANGKOK   /   UTC +07:00',10,true,soft)
+   text(38,108,'Daily sales',30,true)
+   text(455,106,day,17,true)
+   box(38,130,519,76,plum)
+   const metrics=[['SALES   /   THB',fmt(sum)],['COMPLETED BILLS',rows.length],['AVG. BILL   /   THB',fmt(rows.length?sum/rows.length:0)]]
+   metrics.forEach(([label,value],i)=>{
+     text(52+i*175,154,label,10,true,'.97 .76 .51')
+     text(52+i*175,185,value,(''+value).length>12?14:19,true,white)
+   })
+   text(38,230,'By order date   /   Completed orders only',11,false,soft)
+   text(415,230,'Cancelled: '+cancelled,11,true,soft)
+   box(38,248,519,28,'.95 .93 .97')
+   ;['ORDER','PLACED','PICKUP','ITEMS','AMOUNT  /  THB'].forEach((v,i)=>text([50,151,246,352,458][i],266,v,10,true))
+   if(!rows.length)text(50,308,'No completed orders for this date.',12,false,soft)
+   rows.slice(page*size,(page+1)*size).forEach((r,i)=>{
+     const y=294+i*23
+     if(i%2)box(38,y-15,519,23,'.98 .976 .99')
+     text(50,y,'#P'+String(r.id).padStart(3,'0'),11,true)
+     text(151,y,time(r.created));text(246,y,time(r.pick)+(r.pick>=Date.parse(day+'T00:00:00+07:00')+86400000?' +1':''))
+     right(378,y,r.units);right(545,y,fmt(Math.round(r.amount*100)))
+   })
+   box(38,767,519,1,'.86 .83 .88')
+   text(38,789,'Cancelled and expired orders are excluded. All amounts in THB.',10,false,soft)
+   text(482,789,'Page '+(page+1)+' / '+pages,10,true)
+   const id=objects.length
+   kids.push(id+' 0 R')
+   objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+s.length+' >>\nstream\n'+s+'endstream')
+ }
+ objects[2]='<< /Type /Pages /Count '+pages+' /Kids ['+kids.join(' ')+'] >>'
+ let pdf='%PDF-1.4\n',xref='xref\n0 '+objects.length+'\n0000000000 65535 f \n'
+ for(let i=1;i<objects.length;i++){
+   xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n'
+   pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n'
+ }
+ return pdf+xref+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n'
+}
