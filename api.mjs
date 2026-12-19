@@ -85,6 +85,26 @@ let g=cookie(req,'pguest')
 if(!/^[a-f0-9-]{36}$/.test(g)){g=crypto.randomUUID();guestCookie='pguest='+g+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=15552000'}
 me={name:'guest:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(g))),n=>n.toString(16).padStart(2,'0')).join('')}}
 if(!me)return json({expired:true,error:'กรุณาเข้าสู่ระบบอีกครั้ง'})
+if(op==='report'){
+  if(!staff||!me.name.startsWith('@'))return fail('สำหรับพนักงานเท่านั้น')
+  const {day,before}=JSON.parse(raw)
+  if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('ตรวจสอบวันที่')
+  const from=Date.parse(day+'T00:00:00+07:00'),until=from+86400000
+  if(!Number.isFinite(from))return fail('ตรวจสอบวันที่')
+  if(before===undefined){
+    const sales=await one(`SELECT count(*) AS bills,coalesce(sum(json_extract(payload,'$.sum')),0) AS total
+      FROM orders WHERE s=6 AND created>=? AND created<?`,from,until)
+    return json({sales})
+  }
+  if(!Number.isSafeInteger(before)||before<1)return fail('ตรวจสอบหน้า')
+  const rows=await sql(`SELECT id,created,s,payload FROM orders WHERE created>=? AND created<? AND id<?
+    AND (s IN (6,7,8) OR (s=1 AND deadline<=?)) ORDER BY id DESC LIMIT 21`,from,until,before,now).all()
+  const history=rows.results.slice(0,20).map(r=>{
+    const {sum,pick,items,customer}=JSON.parse(r.payload)
+    return {id:r.id,created:r.created,s:r.s===1?8:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
+  })
+  return json({history,more:rows.results.length>20})
+}
 if(op==='menu'&&owner){if(link&&!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/(e\/)?[\w-]+\/pub\?/.test(link))return fail('ลิงก์ไม่ถูกต้อง');await run("INSERT OR REPLACE INTO config VALUES('menu',?)",link);return json({})}
 if(op==='create'&&!staff){
 let {pick,items,nonce,customer,phone}=order
