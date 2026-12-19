@@ -60,6 +60,6 @@ if(id!==serial)return
 let list=parse(raw);paint(list)
 el('share').hidden=mode!=='link'
 statusBox.textContent=(mode==='link'?'โหลดจาก Google Sheets แล้ว':mode==='paste'?'ตัวอย่างจากข้อมูลที่วาง ใช้ได้ถึงปิดหรือรีโหลดหน้า':'เมนูตัวอย่าง')+' · '+list.length+' เมนู'
-el('notice').textContent=mode==='link'?'เมนูจาก Google Sheets · โหลดหน้าใหม่เพื่ออัปเดต':mode==='sample'?'เมนูตัวอย่าง • QR รับเงินจริง กรุณาอย่าโอนขณะทดลอง':'ข้อมูลตัวอย่าง'
+el('notice').textContent=mode==='link'?'':mode==='sample'?'เมนูตัวอย่าง • QR รับเงินจริง กรุณาอย่าโอนขณะทดลอง':'ข้อมูลตัวอย่าง'
 }catch(e){if(id!==serial)return;statusBox.textContent=e instanceof TypeError||e.name==='TimeoutError'?'โหลดไม่ได้ ลองเปิด CSV หรือนำข้อมูลมาวางด้านล่าง':e.message;el('settings').open=true;if(mode==='link'){paint([]);el('menu').textContent='ไม่สามารถโหลดเมนูจากชีตได้';el('share').hidden=true}}
 }
