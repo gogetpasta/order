@@ -1,12 +1,13 @@
-function serviceWindow(h,now){
+function serviceWindow(h,now,prep=10){
  if(!h.enabled)return null
- if(h.allDay)return now+86400000
- const offset=25200000,day=86400000
+ const step=900000
+ if(h.allDay)return {first:Math.ceil(now/step)*step,close:now+86400000,early:false}
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
- let base=Math.floor((now+offset)/day)*day-offset
+ const day=86400000,base=Math.floor((now+25200000)/day)*day-25200000
  let open=base+at(h.open),close=base+at(h.close)
  if(close<open){if(now<close)open-=day;else close+=day}
- return now>=open&&now<close?close:null
+ if(now>=close)return null
+ return {first:open+Math.max(1,Math.ceil(prep/15))*step,close,early:now<open}
 }
 const enc=new TextEncoder(),shop='@store'
 async function hash(pass,salt){
@@ -190,9 +191,9 @@ let selections=d[4].map((g,j)=>g.values[opts[j]])
 if(d[0]!==a||selections.map(v=>v[0]).join(' · ')!==t||selections.reduce((x,v)=>x+v[1],d[2])!==u)return fail('เมนูหรือราคาเปลี่ยน กรุณาโหลดเมนูใหม่')
 sum+=n*u;prep=Math.max(prep,d[5])}
 let start=pick-prep*60000
-const hours=await getHours(),stamp=Date.now(),closing=serviceWindow(hours,stamp)
-if(!closing)return fail('ร้านปิดรับออเดอร์แล้ว กรุณาเลือกเวลาใหม่เมื่อร้านเปิด')
-if(pick>closing||(pick%900000!==0&&(hours.allDay||pick!==closing)))return fail('เวลารับอยู่นอกช่วงที่ร้านกำหนด กรุณาเลือกใหม่')
+const hours=await getHours(),stamp=Date.now(),window16=serviceWindow(hours,stamp,prep)
+if(!window16)return fail('ขณะนี้ร้านปิดรับออเดอร์')
+if(pick<window16.first||pick>window16.close||((pick-window16.first)%900000!==0&&(hours.allDay||pick!==window16.close)))return fail('เวลารับอยู่นอกช่วงที่ร้านกำหนด กรุณาเลือกใหม่')
 if(start<=stamp||sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
 await run('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?)',me.name,now,Math.min(start,now+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
