@@ -2,7 +2,7 @@ let me=null,ready=false,nonce='',busy=false,version=0
 const dt=t=>new Date(t).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Bangkok'})
 let settingsGrant=''
 async function api(op,args={}){
-if(args.staff&&['menu','configLine','newStaff'].includes(op))args.grant=settingsGrant
+if(args.staff&&['saveHours','menu','configLine','newStaff'].includes(op))args.grant=settingsGrant
 let r=await fetch('/api',{method:'POST',headers:{'x-pasta':'1','Content-Type':'application/json'},body:JSON.stringify({op,...args})})
 if(!r.ok)throw Error('เชื่อมต่อระบบไม่ได้')
 let x=await r.json()
@@ -11,7 +11,7 @@ if(x.error)throw Error(x.error)
 return x}
 function home(){kitchen.reset();version++;orders=[];tab(0);el('account').textContent=me?displayName():'เข้าสู่ระบบ';el('gear').hidden=false;el('tools').hidden=true;el('account').hidden=false;el('customerNav').hidden=false}
 async function init(){
-try{let x=await api('info');me=x.me;profile=x.profile;lineConfig=x.config;source.value=x.link;await loadMenu(x.link?'link':'sample');ready=true;home();await resumeLine()}
+try{let x=await api('info');shopHours=x.hours;times();me=x.me;profile=x.profile;lineConfig=x.config;source.value=x.link;await loadMenu(x.link?'link':'sample');ready=true;home();await resumeLine()}
 catch(e){el('notice').textContent='เชื่อมต่อไม่ได้ กรุณาโหลดหน้าใหม่';el('menu').replaceChildren()}}
 function account(){if(!me)return chooseLogin()
 show('สมาชิก '+esc(displayName()),'<p>สมัครเมื่อ '+dt(me.joined)+'<br>เข้าสู่ระบบล่าสุด '+dt(me.lastlogin)+'<br>เข้าสู่ระบบ '+me.visits+' ครั้ง</p><button class="wide" onclick="pop.close();historyPage()">ประวัติการสั่งอาหาร</button><button class="wide soft" onclick="editProfile()">ชื่อและเบอร์ติดต่อ</button><button class="wide soft" onclick="leave(false)">ออกจากระบบ</button>')}
@@ -44,16 +44,16 @@ catch(e){if(!auto)alert(e.message);else if(v===2)kitchen.error()}}
 async function finish(){
 if(busy)return
 let customer=el('buyer').value.trim(),phone=el('phone').value.replace(/[ -]/g,'');if(!customer||!/^0[0-9]{8,9}$/.test(phone))return alert('กรุณาตรวจชื่อและเบอร์โทร')
-if(!rows.length||+slot.value<Date.now()+lead()*60000-1000){pop.close();times();alert('กรุณาเลือกเวลารับอีกครั้ง');return}
+if(!rows.length||+slot.value!==Number(el("checkout").dataset.pick)||+slot.value<Date.now()+lead()*60000-1000){pop.close();times();alert('กรุณาเลือกเวลารับอีกครั้ง');return}
 busy=true
 try{nonce=nonce||crypto.randomUUID()
 let x=await api('create',{order:{customer,phone,nonce,start:+slot.value-(lead()-10)*60000,pick:+slot.value,items:rows.map(r=>[r.n,data[r.i][0],r.t,esc(r.m),r.unit,r.i,r.opts,r.id||''])}})
-remember(customer,phone);orders=x.orders;nonce='';pop.close();rows=[];render();tab(1);receipt(x.createdId)}catch(e){alert(e.message)}finally{busy=false}}
+remember(customer,phone);orders=x.orders;nonce='';pop.close();rows=[];render();tab(1);receipt(x.createdId)}catch(e){alert(e.message);pop.close();setTimeout(syncHours,0)}finally{busy=false}}
 async function act(id,next){
 if(next===3&&!el('ok'+id).checked)return alert('โปรดยืนยันการตรวจยอดก่อน')
 if(next===7&&!confirm('ปฏิเสธรายการนี้หรือไม่'))return
 let ver=version
-try{let x=await api('act',{staff:view===2,id,next});if(ver===version){version++;orders=x.orders;draw();if(view===2)kitchen.update()}}catch(e){alert(e.message)}}
+try{let x=await api('act',{staff:view===2,id,next});if(ver===version){version++;orders=x.orders;draw();if(view===2)kitchen.update();return true}}catch(e){alert(e.message);return false}}
 async function storeMenu(sampleMode){
 let link=sampleMode?'':source.value.trim()
 await loadMenu(link?'link':'sample')
@@ -88,6 +88,31 @@ const kitchen=(()=>{
  <div id="report12" hidden><div class="row12"><label>วันที่สั่ง <input type="date" id="day12"></label><button id="today12" class="soft">วันนี้</button></div><div id="result12"></div></div>`)
  prefs.insertAdjacentHTML('afterbegin','<p id="sheet13"></p>')
  prefs.hidden=true
+ prefs.insertAdjacentHTML('afterbegin',`<form class="order" id="hours14" style="margin:14px 0">
+ <h2>เวลาเปิด–ปิดร้าน</h2>
+ <label><input style="width:auto" type="checkbox" id="accept14"> เปิดรับออเดอร์ในเวลาทำการ</label>
+ <p><label><input style="width:auto" type="checkbox" id="all14"> เปิด 24 ชั่วโมง</label></p>
+ <div class="row12"><label>เปิด <input type="time" required id="open14"></label>
+ <label>ปิด <input type="time" required id="close14"></label></div>
+ <p>ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
+ <p>เอาเครื่องหมายเปิดรับออเดอร์ออกเพื่อพักรับชั่วคราว ออเดอร์เดิมยังดำเนินการต่อได้</p>
+ <button>บันทึกเวลาร้าน</button> <span role="status" id="result14"></span></form>`)
+ function populate(h){
+   el('accept14').checked=h.enabled;el('all14').checked=h.allDay
+   el('open14').value=h.open;el('close14').value=h.close
+   el('all14').onchange();el('result14').textContent=''
+ }
+ el('all14').onchange=()=>{el('open14').disabled=el('close14').disabled=el('all14').checked}
+ el('hours14').onsubmit=async e=>{
+   e.preventDefault()
+   const button=e.target.querySelector('button'),status=el('result14')
+   button.disabled=true;status.textContent='กำลังบันทึก…'
+   try{
+     const x=await api('saveHours',{staff:true,hours:{enabled:el('accept14').checked,allDay:el('all14').checked,open:el('open14').value,close:el('close14').value}})
+     if(!x.hours)throw Error('กรุณาอัปเดต api.mjs')
+     shopHours=x.hours;times();status.textContent='บันทึกแล้ว · '+el('availability').textContent
+   }catch(e){status.textContent=e.message}finally{button.disabled=false}
+ }
  host.append(prefs)
  let page=0,seq=0,ctx,on=false,previous=new Map(),due=new Set(),follow=true
  const day=el('day12'),out=el('result12'),sound=el('sound12'),live=el('live12')
@@ -113,7 +138,7 @@ const kitchen=(()=>{
        const x=await api('unlockSettings',{staff:true,password:field.value})
        if(view!==2||!pop.open||!f.isConnected||!x.grant)return
        field.value='';pop.close()
-       settingsGrant=x.grant
+       settingsGrant=x.grant;populate(x.hours)
        el('sheet13').textContent='การส่งข้อมูลสมาชิกไป Google Sheets • '+(x.sheetsConfigured?'ตั้งค่าตัวแปรแล้ว โปรดตรวจแถวล่าสุดในชีตเพื่อยืนยันการรับข้อมูล':'ยังตั้งค่าไม่ครบ')+' · ล็อกอัตโนมัติใน 5 นาที'
        select(3)
        lockTimer=setTimeout(()=>{if(page===3)select(0)},300000)
@@ -150,6 +175,10 @@ const kitchen=(()=>{
        const {total,bills}=x.sales
        out.innerHTML='<h2>ยอดขาย · '+esc(day.value)+'</h2><div class="board">'+
        [['ยอดขาย',money(total)],['ส่งมอบแล้ว',bills+' บิล'],['เฉลี่ยต่อบิล',money(bills?total/bills:0)]].map(([a,b])=>'<div class="metric">'+a+'<b>'+b+'</b></div>').join('')+'</div><p>เฉพาะบิลที่ส่งมอบแล้ว แยกตามวันที่สั่ง (เวลาไทย) รวมบิลทดสอบที่ส่งมอบแล้ว</p>'
+       if(!tabs[3].hidden){
+         const b=document.createElement('button'),date=day.value
+         b.textContent='ส่งออกยอดขายรายวัน PDF';b.onclick=()=>export15(date,b);out.append(b)
+       }
        return
      }
      if(first)out.innerHTML='<h2>ประวัติออเดอร์</h2>'
@@ -159,7 +188,7 @@ const kitchen=(()=>{
        const title=document.createElement('summary')
        title.textContent=[number(o.id),clock(o.created)+' น.',o.customer,money(o.sum),labels[o.s]].join('  ·  ')
        d.append(title)
-       for(const line of ['นัดรับ '+dt(o.pick),...o.items.map(([n,a,t])=>n+' × '+a+' '+t)]){
+       for(const line of [...(o.s===10?['เหตุผล • '+o.cancelReason,'ยกเลิกโดย '+o.cancelBy+' · '+dt(o.cancelAt),'สถานะก่อนยกเลิก • '+labels[o.cancelFrom],'หากมีเงินโอนเข้า ให้ตรวจสอบการคืนเงินแยกต่างหาก']:[]),'นัดรับ '+dt(o.pick),...o.items.map(([n,a,t])=>n+' × '+a+' '+t)]){
          const p=document.createElement('div');p.textContent=line;d.append(p)
        }
        out.append(d)
@@ -230,3 +259,14 @@ const kitchen=(()=>{
 
 setInterval(()=>{if(view&&!document.hidden)refresh(view,true)},10000)
 init()
+async function syncHours(){
+ if(!ready||view!==0||document.hidden||busy)return
+ try{
+   const x=await api('hours')
+   if(view!==0||busy||!x.hours)return
+   shopHours=x.hours
+   if(!el('checkout')||!pop.open)times()
+ }catch{}
+}
+setInterval(syncHours,60000)
+document.addEventListener('visibilitychange',syncHours)

@@ -1,5 +1,5 @@
 let view=0,orders=[]
-const desk=el('desk'),labels=['รอร้านยืนยันเวลารับ','รอชำระเงิน','รอพนักงานตรวจสอบสลิป','รับออเดอร์แล้ว','กำลังปรุงอาหาร','พร้อมรับที่ร้าน','รับอาหารแล้ว','ร้านไม่สามารถรับออเดอร์ได้','หมดเวลาชำระเงิน','กรุณาส่งหลักฐานใหม่']
+const desk=el('desk'),labels=['รอร้านยืนยันเวลารับ','รอชำระเงิน','รอพนักงานตรวจสอบสลิป','รับออเดอร์แล้ว','กำลังปรุงอาหาร','พร้อมรับที่ร้าน','รับอาหารแล้ว','ร้านไม่สามารถรับออเดอร์ได้','หมดเวลาชำระเงิน','กรุณาส่งหลักฐานใหม่','ยกเลิกโดยร้านค้า']
 const clock=t=>new Date(t).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'})
 function tab(v){
 view=v;document.querySelector('main').hidden=!!v;desk.hidden=!v;el('bag').hidden=!!v
@@ -14,6 +14,7 @@ if(s===2)controls='<div class="proof">แจ้งโอน • P'+id+'<br>฿'+
 if(s===3)controls=btn(4,'เริ่มปรุงอาหาร')
 if(s===4)controls=btn(5,'อาหารพร้อมรับ')
 if(s===5)controls=btn(6,'ส่งมอบแล้ว')
+if([0,1,2,3,4,5,9].includes(s))controls+='<button class="soft" style="background:#fff2ef;color:#982c24;margin-top:12px" onclick="cancel15('+id+')">ยกเลิกออเดอร์</button>'
 }else{
 if(s===0)controls='<p>ยังไม่ต้องชำระเงิน รอพนักงานยืนยันเวลารับ</p>'
 if(s===2)controls='<p>แจ้งโอนแล้ว รอร้านตรวจสอบ กรุณาอย่าโอนซ้ำ</p>'
@@ -23,6 +24,13 @@ if(s===8)controls+='<p>หากโอนแล้ว โปรดติดต�
 }
 return '<div class="order"><small>'+(k?(o.customer?esc(o.customer)+' • '+o.phone:'สมาชิก')+' · ':'')+dt(o.created)+'</small><div class="line"><h2>#P'+String(id).padStart(3,'0')+'</h2><b>฿'+sum+'</b></div><b>นัดรับ '+new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.</b><div class="state '+(s>=3&&s<=6?'done':'')+'">'+labels[s]+'</div>'+(s===1?'<p id="timer'+id+'"></p>':'')+(k&&s<6?'<p id="due'+id+'">ควรเริ่ม '+clock(start)+' น.</p>':'')+o.items.map(([n,a,t,m,u])=>'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'}
 function draw(){
+if(view===1&&pop.open&&pop.dataset.active15){
+ const x=orders.find(o=>String(o.id)===pop.dataset.active15)
+ if(x?.s===10){
+   delete pop.dataset.active15
+   show('ร้านยกเลิกออเดอร์ '+code(x),'<p>'+esc(x.cancelReason||'')+'</p><p>กรุณาอย่าโอนเงิน หากโอนแล้วให้ติดต่อร้านพร้อมสลิป</p>'+chat14)
+ }
+}
 if(!view)return
 let list=view===2?orders.filter(o=>o.s<6||o.s===9).sort((a,b)=>a.start-b.start):orders
 desk.innerHTML='<h2>'+(view===2?'คิวครัว • เรียงตามเวลาเริ่มปรุง':'ออเดอร์ของฉัน')+'</h2><p>' + (view===2?'อัปเดตคิวทุก 10 วินาที':(me?esc(displayName()):'ผู้สั่งบนเครื่องนี้')+' · ประวัติ '+orders.length+' ออเดอร์') + '</p><div class="board">'+(list.map(card).join('')||'ยังไม่มีรายการ')+'</div>';tick()}
@@ -35,3 +43,55 @@ if(timer){let t=Math.ceil((o.end-Date.now())/1000);timer.textContent='เวล�
 if(due&&o.s===3&&o.start<=Date.now()){due.className='state due';due.textContent='ถึงเวลาเริ่มปรุง • '+clock(o.start)+' น.'}}
 if(changed){draw()}}
 tab(0);setInterval(tick,1000)
+
+async function cancel15(id){
+ const o=orders.find(x=>x.id===id)
+ if(view!==2||!o||![0,1,2,3,4,5,9].includes(o.s))return
+ const expected=o.s
+ show('ยกเลิกออเดอร์ '+code(o),`<form id="cancel15">
+ <p><b>${esc(o.customer||'ลูกค้า')} · ฿${o.sum}</b><br>${labels[expected]} · นัดรับ ${dt(o.pick)}</p>
+ <label>เหตุผลที่ลูกค้าจะเห็น<textarea maxlength="160" required rows="3" style="display:block;width:100%;padding:12px;font:inherit;border:1px solid #ddd;border-radius:12px" placeholder="เช่น วัตถุดิบหมด" name="reason"></textarea></label>
+ <p style="color:#962e28">ยกเลิกแล้วจะนำกลับเข้าคิวไม่ได้ ระบบไม่คืนเงินอัตโนมัติ หากลูกค้าโอนแล้ว กรุณาตรวจยอดและติดต่อคืนเงินทาง LINE</p>
+ ${[2,3,4,5,9].includes(expected)?'<label><input type="checkbox" style="width:auto" required> ตรวจสอบสถานะเงินโอนแล้ว</label>':''}
+ <p id="cancelError15" role="alert"></p>
+ <button class="wide" style="background:#9f302c">ยืนยันยกเลิก ${code(o)}</button>
+ <button type="button" class="wide soft" onclick="pop.close()">กลับไปคิวครัว</button></form>`)
+ pop.scrollTop=0
+ const f=el('cancel15'),b=f.querySelector('button'),msg=el('cancelError15')
+ f.onsubmit=async e=>{
+   e.preventDefault()
+   if(b.disabled||view!==2)return
+   const reason=f.elements.reason.value.trim()
+   if(!reason){msg.textContent='กรุณาระบุเหตุผล';return}
+   b.disabled=true
+   const ver=version
+   try{
+     const result=await api('cancelOrder',{staff:true,id,expected,reason})
+     if(view!==2||ver!==version)return
+     if(result.orders.some(r=>r.id===id))throw Error('ยังยกเลิกไม่สำเร็จ ตรวจสอบการอัปเดต api.mjs')
+     version++;orders=result.orders;draw();kitchen.update();kitchen.reportIfOpen()
+     if(f.isConnected)pop.close()
+     el('event12').textContent='ยกเลิก '+code(o)+' แล้ว · ดูรายละเอียดในประวัติออเดอร์'
+   }catch(e){msg.textContent=e.message;b.disabled=false}
+ }
+}
+async function export15(day,b){
+ b.disabled=true;b.textContent='กำลังสร้าง PDF…'
+ try{
+   const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','x-pasta':'1'},body:JSON.stringify({op:'salesPdf',staff:true,day})})
+   if(!r.ok)throw Error('เชื่อมต่อไม่ได้')
+   if(!r.headers.get('content-type')?.includes('application/pdf')){
+     const x=await r.json()
+     if(x.expired)home()
+     throw Error(x.error||'กรุณาอัปเดต api.mjs')
+   }
+   const blob=await r.blob()
+   if(view!==2||!b.isConnected)return
+   const link=document.createElement('a')
+   const url=URL.createObjectURL(blob)
+   link.href=url;link.download='GO-GET-PASTA-'+day+'.pdf'
+   document.body.append(link);link.click();link.remove()
+   setTimeout(()=>URL.revokeObjectURL(url),60000)
+ }catch(e){alert(e.message)}
+ finally{b.disabled=false;b.textContent='ส่งออกยอดขายรายวัน PDF'}
+}

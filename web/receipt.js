@@ -10,6 +10,7 @@ try{[buyer,tel]=JSON.parse(decodeURIComponent(document.cookie.split('; ').find(s
 show('ข้อมูลผู้รับอาหาร','<form id="checkout"><label>ชื่อผู้รับ<input id="buyer" autocomplete="name" maxlength="60" required placeholder="ชื่อสำหรับเรียกรับอาหาร"></label><label>เบอร์ติดต่อ<input type="tel" id="phone" maxlength="16" autocomplete="tel" required placeholder="08X XXX XXXX"></label><label><input type="checkbox" id="memo" checked> จำชื่อและเบอร์ในเครื่องนี้ 180 วัน</label><small>ใช้คุกกี้เพื่อกรอกให้อัตโนมัติครั้งถัดไป <button type="button" class="soft" id="forget">ลบข้อมูลที่จำไว้</button></small>'+listing(false)+'<p>รับที่ร้าน '+slot.selectedOptions[0].text+' น.</p><b>ยอดรวม ฿'+sum+'</b><button class="wide">สร้างใบสรุปออเดอร์</button></form>')
 el('buyer').value=profile?.customer||buyer;el('phone').value=profile?.phone||tel
 el('forget').onclick=()=>{forget();el('buyer').value='';el('phone').value='';el('memo').checked=false}
+el('checkout').dataset.pick=slot.value
 el('checkout').onsubmit=e=>{e.preventDefault();finish()}
 }
 const code=o=>'#P'+String(o.id).padStart(3,'0')
@@ -42,27 +43,86 @@ y+=31;line('ใบสรุปรายการ • ไม่ใช่หลั
 y+=18;for(let i=0;i<38;i++){ctx.fillStyle=i%2?plum:orange;ctx.fillRect(i*10,y,10,6)}y+=6}
 draw();let scale=Math.min(3,Math.floor(15000/y)||1);c.width=w*scale;c.height=y*scale;ctx.scale(scale,scale);draw()
 return c.toDataURL('image/png')}
-function receipt(id){
-let o=orders.find(x=>x.id===id);if(!o)return
-let go=o.s===1&&o.end>Date.now()
-show('ใบสรุปออเดอร์','<img id="slip" alt="ใบสรุป '+code(o)+'"><button class="wide" id="capture">บันทึกภาพออเดอร์'+(go?' และไปชำระเงิน':'')+'</button><p>หากบันทึกไม่ได้ ให้กดค้างที่ภาพหรือแคปหน้าจอ แล้วส่งให้ร้านทาง LINE</p>'+(go?'<button class="wide soft" id="skip">แคปแล้ว ไปชำระเงิน</button>':'')+'<p><a target="_blank" rel="noopener" href="https://lin.ee/tMdtSod">เปิด LINE ร้าน</a></p>')
-let png=ticket(o);el('slip').src=png;pop.scrollTop=0
-el('capture').onclick=()=>{let a=document.createElement('a');a.download='GO-GET-PASTA-'+code(o).slice(1)+'.png';a.href=png;document.body.append(a);a.click();a.remove();if(go)payment(id)}
-if(go)el('skip').onclick=()=>payment(id)}
+const chat14='<a class="chat14" href="https://lin.ee/tMdtSod" target="_blank" rel="noopener">เปิด LINE ร้าน</a>'
+const note14='ทางร้านยังไม่มีระบบตรวจสอบสลิปอัตโนมัติ เจ้าหน้าที่จะตรวจยอดหลังได้รับสลิป ร้านจะรับออเดอร์และเริ่มเตรียมอาหารเมื่อเจ้าหน้าที่กดยืนยันเท่านั้น'
+style.textContent+=`
+#pop .tip14{color:#5c3d6e;background:#f4eff9;padding:10px 12px;border-radius:14px;line-height:1.5;font-size:15px}
+#pop .chat14{background:#126a49;color:white;text-align:center;display:block;padding:12px;border-radius:14px;text-decoration:none;margin:12px 0}
+#pop .steps14{text-align:left;border-top:1px solid #ddd;padding-top:12px;line-height:1.5}
+#pop .steps14 ol{padding-left:24px;margin:5px 0}
+#pop .fine14{font-size:14px;line-height:1.55;color:#614e62}
+#pop .thanks14{text-align:center;padding:16px 4px;overflow:hidden;position:relative}
+#pop .thanks14 strong{display:block;color:#674578;font-size:40px}
+#pop .thanks14 b{display:inline-block;color:#85430b;background:#fff0d9;border-radius:24px;padding:8px 14px}
+#pop .thanks14 i{position:absolute;pointer-events:none;width:7px;height:12px;top:-14px;animation:fall14 1.9s ease-in both}
+@keyframes fall14{to{transform:translate(var(--drift),460px) rotate(700deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.thanks14 i{display:none}}
+`
 let timerPay
+pop.addEventListener('close',()=>{if(!pop.open)delete pop.dataset.active15})
+function receipt(id){
+ clearInterval(timerPay)
+ const o=orders.find(x=>x.id===id);if(!o)return
+ pop.dataset.active15=String(id)
+ const go=o.s===1&&o.end>Date.now()
+ show('ใบสรุปออเดอร์','<p class="tip14"><b>แคปหน้าจอใบสรุปนี้ไว้ส่งให้ร้านทาง LINE</b><br>ถ้ารายการยาว ให้แคปหลายภาพจนครบ</p><img id="slip" alt="ใบสรุป '+code(o)+'">'+
+ (go?'<button class="wide" id="skip">ถัดไป · ชำระเงินด้วย QR Code</button>':chat14))
+ el('slip').src=ticket(o);pop.scrollTop=0
+ if(go)el('skip').onclick=()=>payment(id)
+}
+function thanks14(o){
+ pop.dataset.active15=String(o.id)
+ clearInterval(timerPay)
+ show('GO GET PASTA!',`<div class="thanks14"><strong>ขอบคุณครับ!</strong><h2>${code(o)}</h2>
+ <b>รอพนักงานตรวจสลิป</b>
+ <p>แจ้งโอนในระบบแล้ว กรุณาอย่าโอนซ้ำ</p>
+ <p class="fine14">${note14}</p>
+ <button id="track14" class="wide">ดูสถานะออเดอร์</button></div>`)
+ pop.scrollTop=0
+ el('track14').onclick=()=>{pop.close();historyPage()}
+ const box=pop.querySelector('.thanks14')
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ for(let i=0;i<42;i++){
+   const bit=document.createElement('i')
+   bit.style.cssText='left:'+Math.random()*100+'%;background:'+['#f18b25','#734883','#2a9268','#efb531'][i%4]+';--drift:'+(Math.random()*90-45)+'px;animation-delay:'+Math.random()*.6+'s'
+   box.append(bit)
+   setTimeout(()=>bit.remove(),2700)
+ }
+}
 async function payment(id){
-try{
-let x=await api('list'),o=x.orders.find(v=>v.id===id)
-if(!pop.open)return
-if(!o||o.s!==1||o.end<=Date.now()){pop.close();historyPage();alert('ตรวจสอบสถานะก่อนชำระเงิน');return}
-let url='https://promptpay.io/0896905945/'+o.sum
-show('ชำระเงิน '+code(o),'<div id="pay"><strong>฿'+o.sum.toLocaleString('th-TH')+'.00</strong><b>พร้อมเพย์ 089-690-5945</b><p id="timeLeft"></p><img id="qrpay" alt="QR พร้อมเพย์สำหรับยอด '+o.sum+' บาท"><p id="badQR" hidden>โหลด QR ไม่สำเร็จ โปรดลองเปิดลิงก์ด้านล่าง</p><a href="'+url+'" rel="noopener noreferrer" target="_blank">เปิด QR เพื่อบันทึก</a><p class="warning">QR รับเงินจริง ตรวจสอบชื่อผู้รับและยอดก่อนโอน</p><p>ส่งภาพออเดอร์พร้อมสลิปให้ร้านทาง LINE เพื่อให้พนักงานตรวจยอดก่อนเริ่มปรุง</p><a href="https://lin.ee/tMdtSod" target="_blank" rel="noopener">เปิด LINE ร้าน</a><button class="wide" id="sent">โอนและส่งสลิปใน LINE แล้ว</button><button class="wide soft" onclick="receipt('+id+')">กลับไปดูภาพออเดอร์</button></div>')
-pop.scrollTop=0;el('qrpay').onerror=()=>{el('badQR').hidden=false};el('qrpay').referrerPolicy='no-referrer';el('qrpay').src=url
-el('sent').onclick=async()=>{el('sent').disabled=true;await act(id,2);pop.close();historyPage()}
-clearInterval(timerPay)
-function update(){if(!pop.open||!el('timeLeft')){clearInterval(timerPay);return}
-let t=Math.ceil((o.end-Date.now())/1000)
-if(t<=0){clearInterval(timerPay);el('pay').innerHTML='<p>หมดเวลาชำระเงิน หากโอนแล้ว กรุณาส่งสลิปและเลขออเดอร์ให้ร้าน อย่าโอนซ้ำ</p><a href="https://lin.ee/tMdtSod">เปิด LINE ร้าน</a>';return}
-el('timeLeft').textContent='เวลาชำระที่เหลือ '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
-timerPay=setInterval(update,1000);update()
-}catch(e){alert(e.message)}}
+ try{
+ const x=await api('list'),o=x.orders.find(v=>v.id===id)
+ if(!pop.open||!el('skip'))return
+ if(!o||o.s!==1||o.end<=Date.now()){pop.close();historyPage();alert('ตรวจสอบสถานะก่อนชำระเงิน');return}
+ const url='https://promptpay.io/0896905945/'+o.sum
+ show('ชำระเงิน '+code(o),`<div id="pay">
+ <strong>฿${o.sum.toLocaleString('th-TH',{minimumFractionDigits:2})}</strong>
+ <b>พร้อมเพย์ 089-690-5945</b><p id="timeLeft"></p>
+ <img id="qrpay" alt="QR พร้อมเพย์สำหรับยอด ${o.sum} บาท">
+ <p id="badQR" hidden>โหลด QR ไม่สำเร็จ <button class="soft" id="retry14">ลองอีกครั้ง</button></p>
+ <p class="tip14"><b>แคปหน้าจอ QR Code นี้</b><br>เปิดแอปธนาคาร เลือกสแกนจากรูปภาพ<br>ตรวจชื่อผู้รับและยอดเงินก่อนโอน</p>
+ <div class="steps14"><b>หลังโอนเงิน ส่ง 2 ภาพทาง LINE ร้าน</b>
+ <ol><li>ใบสรุปออเดอร์ ${code(o)}</li><li>สลิปโอนเงินจากแอปธนาคาร</li></ol>
+ <p class="fine14">* ${note14}</p></div>${chat14}
+ <p class="fine14">ส่งครบแล้ว กลับมาที่หน้านี้เพื่อกดเสร็จสิ้น</p>
+ <button class="wide" id="sent">เสร็จสิ้น · โอนและส่งภาพครบแล้ว</button>
+ <button class="wide soft" onclick="receipt(${id})">กลับไปดูใบสรุปออเดอร์</button></div>`)
+ pop.scrollTop=0
+ const qr=el('qrpay'),btn=el('sent'),bad=el('badQR')
+ qr.onerror=()=>bad.hidden=false;qr.referrerPolicy='no-referrer';qr.src=url
+ el('retry14').onclick=()=>{bad.hidden=true;qr.src=url}
+ btn.onclick=async()=>{
+   btn.disabled=true
+   if(await act(id,2)){if(pop.open&&btn.isConnected)thanks14(o)}
+   else btn.disabled=false
+ }
+ clearInterval(timerPay)
+ function update(){
+   if(!pop.open||!el('timeLeft')){clearInterval(timerPay);return}
+   let t=Math.ceil((o.end-Date.now())/1000)
+   if(t<=0&&!btn.disabled){clearInterval(timerPay);el('pay').innerHTML='<p>หมดเวลาชำระเงิน หากโอนแล้ว กรุณาส่งสลิปและใบสรุปให้ร้านทาง LINE อย่าโอนซ้ำ</p>'+chat14;return}
+   el('timeLeft').textContent='เวลาชำระที่เหลือ '+Math.floor(Math.max(0,t)/60)+':'+String(Math.max(0,t)%60).padStart(2,'0')
+ }
+ timerPay=setInterval(update,1000);update()
+ }catch(e){alert(e.message)}
+}

@@ -10,7 +10,7 @@ nav,#desk{width:min(1100px,92%);margin:18px auto}nav{display:flex;gap:4px}nav bu
 <p>สำหรับชีตเดิม เพิ่มหัวคอลัมน์ที่ K1 โดยกด <button type="button" onclick="copyText(headers.slice(10).join('\t'))">คัดลอก 7 คอลัมน์ใหม่</button> กำหนด MenuID ไม่ซ้ำกัน เรียง SortOrder จากน้อยไปมาก ใช้ TRUE เพื่อเปิด Recommended, SpicyLevel หรือ SoldOut</p><p>สำหรับชีตใหม่ วางที่ A1 ในแท็บเมนู แก้ราคาเป็นจำนวนเต็มบาท ใส่ลิงก์รูป HTTPS โดยตรง หรือเว้นว่าง ใช้ FALSE เพื่อซ่อนเมนู ตัวเลือกคั่นด้วย | และใส่ราคาเพิ่ม เช่น ชีส+20 ใส่เวลาปรุงใน PrepMin (นาที) หากเว้นว่างใช้ 15 นาที</p>
 <p>เผยแพร่เฉพาะแท็บเมนูเป็น CSV ข้อมูลทุกแถวในแท็บนี้จะเป็นสาธารณะ รวมถึงเมนูที่ซ่อนไว้</p>
 <label>ลิงก์ CSV ของ Google Sheets<input id="source" type="url" placeholder="https://docs.google.com/spreadsheets/…"></label><button onclick="storeMenu(false)">โหลดและบันทึกให้ลูกค้า</button><button id="share" hidden onclick="copyText(location.href.split("#")[0])">คัดลอกลิงก์เว็บที่ผูกชีต</button>
-<p id="statusBox" role="status"></p><label>หรือทดลองวางข้อมูลจากชีตพร้อมหัวตาราง<textarea id="paste"></textarea></label><button onclick="loadMenu('paste')">ดูตัวอย่างข้อมูลที่วาง</button></details></div><div id="desk" hidden></div><main><h1>ORDER. <em>PICK UP.</em> ENJOY.</h1><p>สั่งล่วงหน้า • รับที่หน้าร้าน GO GET PASTA!</p>
+<p id="statusBox" role="status"></p><label>หรือทดลองวางข้อมูลจากชีตพร้อมหัวตาราง<textarea id="paste"></textarea></label><button onclick="loadMenu('paste')">ดูตัวอย่างข้อมูลที่วาง</button></details></div><div id="desk" hidden></div><main><h1>ORDER. <em>PICK UP.</em> ENJOY.</h1><p>สั่งล่วงหน้า • รับเองที่หน้าร้าน GO GET PASTA! • <b style="color:#674578">ราคาเท่าหน้าร้าน</b></p><p id="availability" style="font-weight:700;font-size:14px"></p>
 <small id="notice"></small><section><div style="min-width:0"><div id="cats"></div><div id="menu"></div></div><aside id="cart"><h2>ตะกร้าของคุณ</h2><div id="items"></div><label>เวลารับที่ร้าน<select id="slot"></select></label><div class="line"><b>ยอดรวม</b><b id="total"></b></div><button class="wide" id="review" onclick="check()">ตรวจสอบออเดอร์</button></aside></section>
 <footer>กรุณาส่งภาพออเดอร์และสลิปให้ร้านทาง LINE</footer></main>
 <button id="float" onclick="cart.scrollIntoView({behavior:'smooth'})"></button><dialog id="pop"></dialog>
@@ -18,11 +18,41 @@ nav,#desk{width:min(1100px,92%);margin:18px auto}nav{display:flex;gap:4px}nav bu
 let data=[['คาร์โบนารา','Bacon Carbonara',159],['โบโลเนสเนื้อ','Beef Bolognese',169],['ผัดพริกแห้งกุ้ง','Shrimp Aglio e Olio',189],['ครีมเห็ดทรัฟเฟิล','Truffle Mushroom',179]]
 let rows=[],sum=0,n=0
 const el=id=>document.getElementById(id),cart=el('cart'),pop=el('pop'),slot=el('slot')
-function times(){let old=slot.value;slot.innerHTML='';for(let i=0;i<12;i++){let d=new Date((Math.ceil((Date.now()+lead()*60000)/900000)+i)*900000);slot.add(new Option(d.toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),d.getTime()))}if([...slot.options].some(o=>o.value===old))slot.value=old}times()
+function serviceWindow(h,now){
+ if(!h.enabled)return null
+ if(h.allDay)return now+86400000
+ const offset=25200000,day=86400000
+ const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
+ let base=Math.floor((now+offset)/day)*day-offset
+ let open=base+at(h.open),close=base+at(h.close)
+ if(close<open){if(now<close)open-=day;else close+=day}
+ return now>=open&&now<close?close:null
+}
+let shopHours=null
+function times(){
+ const old=slot.value,now=Date.now(),h=shopHours,end=h&&serviceWindow(h,now)
+ const earliest=now+lead()*60000,step=900000
+ slot.replaceChildren()
+ const add=t=>slot.add(new Option(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),String(t)))
+ if(end){
+   for(let t=Math.ceil(earliest/step)*step;t<=end;t+=step)add(t)
+   if(!h.allDay&&end%step&&end>=earliest)add(end)
+ }
+ const ok=slot.options.length>0
+ const hours=h?(h.allDay?'24 ชั่วโมง':h.open+'–'+h.close+' น.'):''
+ const label=!h?'กำลังตรวจสอบเวลาเปิดร้าน':!h.enabled?'พักรับออเดอร์ชั่วคราว':!end?'ร้านปิดอยู่':!ok?'ปิดรับแล้ววันนี้ • เวลาเตรียมอาหารไม่พอ':'เปิดรับออเดอร์'
+ el('availability').textContent=label+(hours?' · '+hours:'')
+ el('availability').style.color=ok?'#216149':'#9b4116'
+ if(!ok)slot.add(new Option(label,''))
+ if([...slot.options].some(o=>o.value===old))slot.value=old
+ slot.disabled=!ok
+ el('review').disabled=!ok||!rows.length
+}
+times()
 function show(title,html){pop.innerHTML='<div class="line"><h2>'+title+'</h2><button class="close" aria-label="ปิด" onclick="pop.close()">×</button></div>'+html;if(!pop.open)pop.showModal()}
 function change(j,v){if(!(rows[j].n+=v))rows.splice(j,1);render()}
 function listing(edit){return rows.map(({i,n,t,m,unit},j)=>'<div class="item"><div class="line"><b>'+n+' × '+data[i][0]+'</b><b>฿'+n*unit+'</b></div><small style="overflow-wrap:anywhere">'+t+' '+m.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</small>'+(edit?'<div class="qty"><button onclick="change('+j+',-1)">−</button>'+n+'<button onclick="change('+j+',1)">+</button></div>':'')+'</div>').join('')}
-function lead(){return 10+Math.max(10,...rows.map(r=>data[r.i][5]||15))}function render(){times();sum=rows.reduce((a,r)=>a+r.n*r.unit,0);el('items').innerHTML=listing(true)||'<p>เลือกพาสต้าที่ชอบ แล้วกด +</p>';el('bag').textContent='ตะกร้า ('+rows.reduce((a,r)=>a+r.n,0)+')';el('total').textContent='฿'+sum;el('review').disabled=!sum;el('float').textContent='ดูตะกร้า · ฿'+sum;visibility()}
+function lead(){return 10+Math.max(10,...rows.map(r=>data[r.i][5]||15))}function render(){times();sum=rows.reduce((a,r)=>a+r.n*r.unit,0);el('items').innerHTML=listing(true)||'<p>เลือกพาสต้าที่ชอบ แล้วกด +</p>';el('bag').textContent='ตะกร้า ('+rows.reduce((a,r)=>a+r.n,0)+')';el('total').textContent='฿'+sum;el('review').disabled=!sum||slot.disabled;el('float').textContent='ดูตะกร้า · ฿'+sum;visibility()}
 function visibility(){el('float').classList.toggle('show',!document.querySelector("main").hidden&&!!sum&&cart.getBoundingClientRect().top>innerHeight-80)}window.onscroll=visibility
 render()
 </script><script src="sync.js"></script><script src="queue.js"></script><script src="receipt.js"></script><script src="line.js"></script><script src="member.js"></script></html>
