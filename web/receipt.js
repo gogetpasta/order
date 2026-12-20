@@ -15,34 +15,31 @@ el('checkout').onsubmit=e=>{e.preventDefault();finish()}
 }
 const code=o=>'#P'+String(o.id).padStart(3,'0')
 function plain(t){let d=document.createElement('textarea');d.innerHTML=t;return d.value}
+style.textContent+=`
+#slip{background:#fbf8f3;color:#382340;font:16px/1.45 Arial,sans-serif;overflow-wrap:anywhere;padding:14px 5% 0;box-sizing:border-box;text-align:left}
+#slip:after{content:"";display:block;height:5px;margin:10px -5.55% 0;background:repeating-linear-gradient(90deg,#674578 0 9px,#ef7900 9px 18px)}
+#slip .id21{text-align:center;font-weight:900;color:#674578;font-size:clamp(34px,12vw,54px);line-height:1.1}
+#slip .brand21{text-align:center;font-size:16px;color:#d65b00;font-weight:800}
+#slip .block21{border-top:1px solid #ddd4e0;margin-top:12px;padding-top:10px}
+#slip .row21{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-weight:700}
+#slip .row21>span:first-child{flex:1 1 98px;min-width:0}
+#slip .row21>span:last-child{flex:0 0 auto;margin-left:auto;text-align:right;max-width:100%;font-variant-numeric:tabular-nums}
+#slip .price21{color:#674578;font-weight:800}
+#slip .sum21{font-size:clamp(21px,6vw,26px)}
+#slip .detail21{padding-left:12px;font-size:14px;white-space:pre-wrap}
+#slip .small21{font-size:13px;color:#674578}
+#slip .foot21{text-align:center;margin-top:8px}
+`
 function ticket(o){
-let c=document.createElement('canvas'),ctx=c.getContext('2d'),w=380,ink='#382340',plum='#674578',orange='#ef7900'
-let y=0
-function draw(){
-ctx.fillStyle='#fbf8f3';ctx.fillRect(0,0,w,c.height)
-function line(t,x,y,size,color=ink,align='left',bold=true,width=340){ctx.fillStyle=color;ctx.font=(bold?'bold ':'')+size+'px Arial, sans-serif';ctx.textAlign=align;ctx.fillText(t,x,y,width)}
-function bar(){ctx.fillStyle='#ddd4e0';ctx.fillRect(19,y,342,1);y+=25}
-function wrap(s,x,width,size,bold){
-ctx.font=(bold?'bold ':'')+size+'px Arial, sans-serif'
-let str=''
-for(let ch of s){if(ctx.measureText(str+ch).width>width||ch==='\n'){line(str,x,y,size,ink,'left',bold,width);str='';y+=size+7}if(ch!=='\n')str+=ch}
-line(str,x,y,size,ink,'left',bold,width);y+=size+7}
-line(code(o),190,60,58,plum,'center')
-line('GO GET PASTA!',190,86,17,orange,'center')
-y=103;bar()
-line(o.customer||'สมาชิก',19,y,18,ink,'left',true,209);line(o.phone||'',360,y,16,plum,'right')
-y+=26;line('นัดรับ  '+dt(o.pick)+' น.',19,y,16);y+=23;line('สั่งเมื่อ  '+dt(o.created)+' น.',19,y,13,plum,'left',false)
-y+=15;bar()
-for(let [n,a,t,m,u] of o.items){
-line('฿'+(n*u),360,y,17,ink,'right');wrap(n+' × '+plain(a),19,254,17,true)
-if(t)wrap(plain(t),36,319,14,false)
-if(m)wrap('หมายเหตุ  '+plain(m),36,319,14,false)
-y+=10}
-bar();line('ยอดรวม',19,y,19);line('฿'+o.sum,360,y,25,plum,'right')
-y+=31;line('ใบสรุปรายการ • ไม่ใช่หลักฐานการชำระเงิน',190,y,13,plum,'center',false)
-y+=18;for(let i=0;i<38;i++){ctx.fillStyle=i%2?plum:orange;ctx.fillRect(i*10,y,10,6)}y+=6}
-draw();let scale=Math.min(3,Math.floor(15000/y)||1);c.width=w*scale;c.height=y*scale;ctx.scale(scale,scale);draw()
-return c.toDataURL('image/png')}
+ const safe=v=>esc(String(v??''))
+ const money=v=>'฿'+Number(v).toLocaleString('en-US')
+ const row=(a,b,c='')=>'<div class="row21"><span>'+safe(a)+'</span><span class="price21 '+c+'">'+safe(b)+'</span></div>'
+ const detail=v=>v?'<div class="detail21">'+safe(plain(v))+'</div>':''
+ return '<div class="id21">'+safe(code(o))+'</div><div class="brand21">GO GET PASTA!</div>'+
+ '<div class="block21">'+row(o.customer||'สมาชิก',o.phone)+'<b>นัดรับ '+safe(dt(o.pick))+' น.</b><div class="small21">สั่งเมื่อ '+safe(dt(o.created))+' น.</div></div>'+
+ o.items.map(([n,a,t,m,u])=>'<div class="block21">'+row(n+' × '+plain(a),money(n*u))+detail(t)+detail(m?'หมายเหตุ · '+m:'')+'</div>').join('')+
+ '<div class="block21">'+row('ยอดรวม',money(o.sum),'sum21')+'</div><div class="small21 foot21">ใบสรุปรายการ • ไม่ใช่หลักฐานการชำระเงิน</div>'
+}
 const chat14='<a class="chat14" href="https://lin.ee/tMdtSod" target="_blank" rel="noopener">เปิด LINE ร้าน</a>'
 const note14='ทางร้านยังไม่มีระบบตรวจสอบสลิปอัตโนมัติ เจ้าหน้าที่จะตรวจยอดหลังได้รับสลิป ร้านจะรับออเดอร์และเริ่มเตรียมอาหารเมื่อเจ้าหน้าที่กดยืนยันเท่านั้น'
 style.textContent+=`
@@ -65,9 +62,9 @@ function receipt(id){
  const o=orders.find(x=>x.id===id);if(!o)return
  pop.dataset.active15=String(id)
  const go=o.s===1&&o.end>Date.now()
- show('ใบสรุปออเดอร์','<p class="tip14"><b>แคปหน้าจอใบสรุปนี้ไว้ส่งให้ร้านทาง LINE</b><br>ถ้ารายการยาว ให้แคปหลายภาพจนครบ</p><img id="slip" alt="ใบสรุป '+code(o)+'">'+
+ show('ใบสรุปออเดอร์','<p class="tip14"><b>แคปหน้าจอใบสรุปนี้ไว้ส่งให้ร้านทาง LINE</b><br>ถ้ารายการยาว ให้แคปหลายภาพจนครบ</p><div id="slip"></div>'+
  (go?'<button class="wide" id="skip">ถัดไป · ชำระเงินด้วย QR Code</button>':chat14))
- el('slip').src=ticket(o);pop.scrollTop=0
+ el('slip').innerHTML=ticket(o);pop.scrollTop=0
  if(go)el('skip').onclick=()=>payment(id)
 }
 function thanks14(o){
