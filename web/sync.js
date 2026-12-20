@@ -32,11 +32,11 @@ Array.from(el('cats').children).forEach(b=>b.setAttribute('aria-pressed',String(
 Array.from(el('menu').children).forEach((card,i)=>card.hidden=!!j&&data[i][6].cat!==cats[j-1])})
 el('menu').innerHTML=data.map(([a,b,p,url,,,meta],i)=>{
 let k=original.indexOf(a)
-return '<article '+(meta.out?'class="unavailable"':'onclick="custom('+i+')"')+'>'+(meta.out||meta.rec?'<span class="tag">'+(meta.out?'หมดวันนี้':'แนะนำ')+'</span>':'')+'<figure '+(url||k<0?'class="blank"':'style="background-position:'+k%2*100+'% '+(k<2?12:88)+'%"')+'>'+(url?'<img referrerpolicy="no-referrer" src="'+esc(url)+'" alt="'+a+'" onerror="this.replaceWith(\'GO GET PASTA!\')">':k<0?'GO GET PASTA!':'')+'</figure><div class="pad"><h2>'+a+'</h2><small>'+b+'</small>'+prep19(i)+(meta.desc?'<p>'+meta.desc+'</p>':'')+'<div class="line"><b>฿'+p+'</b><button '+(meta.out?'disabled':'')+' aria-label="เพิ่ม '+a+'">+</button></div></div></article>'}).join('')||'ยังไม่มีเมนูเปิดขาย'
+return '<article '+(meta.out?'class="unavailable"':'onclick="custom('+i+')"')+'>'+(meta.out||meta.rec?'<span class="tag">'+(meta.out?'หมดวันนี้':'แนะนำ')+'</span>':'')+'<figure '+(url||k<0?'class="blank"':'style="background-position:'+k%2*100+'% '+(k<2?12:88)+'%"')+'>'+(url?'<img referrerpolicy="no-referrer" src="'+esc(url)+'" alt="'+a+'" onerror="this.replaceWith(\'GO GET PASTA!\')">':k<0?'GO GET PASTA!':'')+'</figure><div class="pad"><h2>'+a+'</h2><small>'+b+'</small>'+(meta.desc?'<p>'+meta.desc+'</p>':'')+'<div class="line"><b>฿'+p+'</b><button '+(meta.out?'disabled':'')+' aria-label="เพิ่ม '+a+'">+</button></div></div></article>'}).join('')||'ยังไม่มีเมนูเปิดขาย'
 }
 function custom(i){
 if(data[i][6].out)return;n=1;let groups=data[i][4]
-show(data[i][0],prep19(i)+(data[i][6].desc?'<p>'+data[i][6].desc+'</p>':'')+groups.map(choices19).join('')+'<label>หมายเหตุ<textarea id="note" maxlength="100"></textarea></label><div class="qty"><button onclick="count(-1)">−</button><b id="num">1</b><button onclick="count(1)">+</button></div><button class="wide" id="put"></button>')
+show(data[i][0],(data[i][6].desc?'<p>'+data[i][6].desc+'</p>':'')+groups.map(choices19).join('')+'<label>หมายเหตุ<textarea id="note" maxlength="100"></textarea></label><div class="qty"><button onclick="count(-1)">−</button><b id="num">1</b><button onclick="count(1)">+</button></div><button class="wide" id="put"></button>')
 let unit,t
 window.count=v=>{n=Math.max(1,n+v);let choices=groups.map((g,j)=>g.values[+el('opt'+j).value]);unit=choices.reduce((x,y)=>x+y[1],data[i][2]);t=choices.map(x=>x[0]).join(' · ');el('num').textContent=n;el('put').textContent='เพิ่มลงตะกร้า · ฿'+unit*n}
 count(0);el('put').onclick=()=>{rows.push({i,n,t,unit,id:data[i][6].id,dish:data[i][0],opts:groups.map((g,j)=>+el('opt'+j).value),m:el('note').value.trim()});pop.close();render()}
@@ -87,7 +87,6 @@ function pasta19(name){
  }
  return '<svg aria-hidden="true" viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="#9a5112" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg>'
 }
-function prep19(i){return '<div class="prep19">เวลาเตรียม '+data[i][5]+' นาที</div>'}
 function choices19(g,j){
  if(g.label!=='เส้น')return '<label>'+g.label+'<select id="opt'+j+'" onchange="count(0)">'+g.values.map(([v,p],k)=>'<option value="'+k+'">'+v+(p?' +฿'+p:'')+'</option>').join('')+'</select></label>'
  return '<b>เลือกเส้น</b><input type="hidden" id="opt'+j+'" value="0"><div class="pasta19">'+g.values.map(([v,p],k)=>'<button type="button" aria-pressed="'+(k===0)+'" onclick="choose19(this,'+j+','+k+')">'+pasta19(v)+'<span>'+v+(p?' +฿'+p:'')+'</span></button>').join('')+'</div>'
