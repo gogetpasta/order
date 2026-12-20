@@ -32,11 +32,11 @@ Array.from(el('cats').children).forEach(b=>b.setAttribute('aria-pressed',String(
 Array.from(el('menu').children).forEach((card,i)=>card.hidden=!!j&&data[i][6].cat!==cats[j-1])})
 el('menu').innerHTML=data.map(([a,b,p,url,,,meta],i)=>{
 let k=original.indexOf(a)
-return '<article '+(meta.out?'class="unavailable"':'onclick="custom('+i+')"')+'>'+(meta.out||meta.rec?'<span class="tag">'+(meta.out?'หมดวันนี้':'แนะนำ')+'</span>':'')+'<figure '+(url||k<0?'class="blank"':'style="background-position:'+k%2*100+'% '+(k<2?12:88)+'%"')+'>'+(url?'<img referrerpolicy="no-referrer" src="'+esc(url)+'" alt="'+a+'" onerror="this.replaceWith(\'GO GET PASTA!\')">':k<0?'GO GET PASTA!':'')+'</figure><div class="pad"><h2>'+a+'</h2><small>'+b+'</small>'+(meta.desc?'<p>'+meta.desc+'</p>':'')+'<div class="line"><b>฿'+p+'</b><button '+(meta.out?'disabled':'')+' aria-label="เพิ่ม '+a+'">+</button></div></div></article>'}).join('')||'ยังไม่มีเมนูเปิดขาย'
+return '<article '+(meta.out?'class="unavailable"':'onclick="custom('+i+')"')+'>'+(meta.out||meta.rec?'<span class="tag">'+(meta.out?'หมดวันนี้':'แนะนำ')+'</span>':'')+'<figure '+(url||k<0?'class="blank"':'style="background-position:'+k%2*100+'% '+(k<2?12:88)+'%"')+'>'+(url?'<img referrerpolicy="no-referrer" src="'+esc(url)+'" alt="'+a+'" onerror="this.replaceWith(\'GO GET PASTA!\')">':k<0?'GO GET PASTA!':'')+'</figure><div class="pad"><h2>'+a+'</h2><small>'+b+'</small>'+prep19(i)+(meta.desc?'<p>'+meta.desc+'</p>':'')+'<div class="line"><b>฿'+p+'</b><button '+(meta.out?'disabled':'')+' aria-label="เพิ่ม '+a+'">+</button></div></div></article>'}).join('')||'ยังไม่มีเมนูเปิดขาย'
 }
 function custom(i){
 if(data[i][6].out)return;n=1;let groups=data[i][4]
-show(data[i][0],(data[i][6].desc?'<p>'+data[i][6].desc+'</p>':'')+groups.map((g,j)=>'<label>'+g.label+'<select id="opt'+j+'" onchange="count(0)">'+g.values.map(([v,p],k)=>'<option value="'+k+'">'+v+(p?' +฿'+p:'')+'</option>').join('')+'</select></label>').join('')+'<label>หมายเหตุ<textarea id="note" maxlength="100"></textarea></label><div class="qty"><button onclick="count(-1)">−</button><b id="num">1</b><button onclick="count(1)">+</button></div><button class="wide" id="put"></button>')
+show(data[i][0],prep19(i)+(data[i][6].desc?'<p>'+data[i][6].desc+'</p>':'')+groups.map(choices19).join('')+'<label>หมายเหตุ<textarea id="note" maxlength="100"></textarea></label><div class="qty"><button onclick="count(-1)">−</button><b id="num">1</b><button onclick="count(1)">+</button></div><button class="wide" id="put"></button>')
 let unit,t
 window.count=v=>{n=Math.max(1,n+v);let choices=groups.map((g,j)=>g.values[+el('opt'+j).value]);unit=choices.reduce((x,y)=>x+y[1],data[i][2]);t=choices.map(x=>x[0]).join(' · ');el('num').textContent=n;el('put').textContent='เพิ่มลงตะกร้า · ฿'+unit*n}
 count(0);el('put').onclick=()=>{rows.push({i,n,t,unit,id:data[i][6].id,dish:data[i][0],opts:groups.map((g,j)=>+el('opt'+j).value),m:el('note').value.trim()});pop.close();render()}
@@ -62,4 +62,38 @@ el('share').hidden=mode!=='link'
 statusBox.textContent=(mode==='link'?'โหลดจาก Google Sheets แล้ว':mode==='paste'?'ตัวอย่างจากข้อมูลที่วาง ใช้ได้ถึงปิดหรือรีโหลดหน้า':'เมนูตัวอย่าง')+' · '+list.length+' เมนู'
 el('notice').textContent=mode==='link'?'':mode==='sample'?'เมนูตัวอย่าง • QR รับเงินจริง กรุณาอย่าโอนขณะทดลอง':'ข้อมูลตัวอย่าง'
 }catch(e){if(id!==serial)return;statusBox.textContent=e instanceof TypeError||e.name==='TimeoutError'?'โหลดไม่ได้ ลองเปิด CSV หรือนำข้อมูลมาวางด้านล่าง':e.message;el('settings').open=true;if(mode==='link'){paint([]);el('menu').textContent='ไม่สามารถโหลดเมนูจากชีตได้';el('share').hidden=true}}
+}
+
+function pasta19(name){
+ const n=name.toLowerCase()
+ let shape=''
+ const strokes=(paths,w)=>paths.map(d=>'<path d="'+d+'" stroke="#9a5112" stroke-width="'+(w+2)+'"/><path d="'+d+'" stroke="#ffc454" stroke-width="'+w+'"/>').join('')
+ if(/penne|rigatoni|เพน|เพ็น|ริกา/.test(n)){
+   shape=[0,14].map(x=>'<g transform="translate('+x+' 0)"><path d="M6 38L19 10L30 5L17 33Z" fill="#ffc04b"/><ellipse cx="24.5" cy="7.5" rx="6" ry="2.3" transform="rotate(-24 24.5 7.5)" fill="#ad5814"/><path d="M10 34L21 11M14 32L24 11"/></g>').join('')
+ }else if(/fusil|rotini|ฟูซ|ฟูส|เกลียว/.test(n)){
+   shape=strokes([0,1].map(i=>'M'+(16+i*16)+' 5q-16 3 0 9t0 9t0 9t0 10'),5)
+ }else if(/farfall|ฟาร์ฟ|โบว์/.test(n)){
+   shape='<path fill="#ffd060" d="M4 10L24 21L44 10L41 17L45 20L42 24L45 28L41 31L44 38L24 27L4 38L7 31L3 28L6 24L3 20L7 17Z"/><path d="M10 19L24 24L37 19M10 29L24 24L37 29"/>'
+ }else if(/macar|มักกะ|มักกะโร|มักโร/.test(n)){
+   shape=strokes(['M8 20Q7 3 24 9','M22 38Q42 40 39 21'],10)
+ }else if(/fett|taglia|pappard|lingu|เฟต|เฟท|เฟ็ต|ลิงก|ลิงก์|แบน/.test(n)){
+   shape=strokes(['M7 14C16 2 41 6 38 14S4 21 8 31S32 45 41 33'],8)
+ }else if(/angel|แองเจ|คาเปล/.test(n)){
+   shape=strokes(Array.from({length:8},(_,i)=>'M'+(9+i*4)+' 6c10 11 -10 21 0 36'),1.6)
+ }else if(/shell|หอย/.test(n)){
+   shape='<path d="M4 25Q22 -11 44 25Q39 44 24 38Q9 44 4 25Z" fill="#ffc95b"/><path d="M5 25Q24 18 43 25Q25 40 5 25Z" fill="#b56819"/>'
+ }else{
+   shape=strokes(Array.from({length:5},(_,i)=>'M'+(6+i*6)+' 39Q'+(7+i*6)+' 18 '+(17+i*6)+' 8'),3.3)
+ }
+ return '<svg aria-hidden="true" viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="#9a5112" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg>'
+}
+function prep19(i){return '<div class="prep19">เวลาเตรียม '+data[i][5]+' นาที</div>'}
+function choices19(g,j){
+ if(g.label!=='เส้น')return '<label>'+g.label+'<select id="opt'+j+'" onchange="count(0)">'+g.values.map(([v,p],k)=>'<option value="'+k+'">'+v+(p?' +฿'+p:'')+'</option>').join('')+'</select></label>'
+ return '<b>เลือกเส้น</b><input type="hidden" id="opt'+j+'" value="0"><div class="pasta19">'+g.values.map(([v,p],k)=>'<button type="button" aria-pressed="'+(k===0)+'" onclick="choose19(this,'+j+','+k+')">'+pasta19(v)+'<span>'+v+(p?' +฿'+p:'')+'</span></button>').join('')+'</div>'
+}
+function choose19(b,j,k){
+ el('opt'+j).value=k
+ for(const x of b.parentElement.children)x.setAttribute('aria-pressed',String(x===b))
+ count(0)
 }

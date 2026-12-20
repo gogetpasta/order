@@ -104,8 +104,8 @@ async function payment(id){
  <div class="steps14"><b>หลังโอนเงิน ส่ง 2 ภาพทาง LINE ร้าน</b>
  <ol><li>ใบสรุปออเดอร์ ${code(o)}</li><li>สลิปโอนเงินจากแอปธนาคาร</li></ol>
  <p class="fine14">* ${note14}</p></div>${chat14}
- <p class="fine14">ส่งครบแล้ว กลับมาที่หน้านี้เพื่อกดเสร็จสิ้น</p>
- <button class="wide" id="sent">เสร็จสิ้น · โอนและส่งภาพครบแล้ว</button>
+ <p class="fine14">ส่งครบแล้วรอร้านยืนยันได้เลย ไม่ต้องกลับมากดปุ่ม หากต้องการแจ้งร้านผ่านเว็บด้วย กดด้านล่าง</p>
+ <button class="wide" id="sent">แจ้งโอนผ่านเว็บเพิ่มเติม (ไม่บังคับ)</button>
  <button class="wide soft" onclick="receipt(${id})">กลับไปดูใบสรุปออเดอร์</button></div>`)
  pop.scrollTop=0
  const qr=el('qrpay'),btn=el('sent'),bad=el('badQR')

@@ -1,13 +1,17 @@
-function serviceWindow(h,now,prep=10){
- if(!h.enabled)return null
- const step=900000
- if(h.allDay)return {first:Math.ceil(now/step)*step,close:now+86400000,early:false}
+function pickup19(h,now,prep){
+ if(!h?.enabled)return []
+ const step=900000,day=86400000,base=Math.floor((now+25200000)/day)*day-25200000
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
- const day=86400000,base=Math.floor((now+25200000)/day)*day-25200000
- let open=base+at(h.open),close=base+at(h.close)
- if(close<open){if(now<close)open-=day;else close+=day}
- if(now>=close)return null
- return {first:open+Math.max(1,Math.ceil(prep/15))*step,close,early:now<open}
+ const begin=h.allDay?0:at(h.open),stop=h.allDay?day:at(h.close)
+ const min=now+(prep+10)*60000,limit=base+day*2,slots=new Set()
+ for(const d of [-1,0,1]){
+   const start=base+d*day+begin,last=base+d*day+stop+(stop<begin?day:0)
+   const first=start+(h.allDay?0:Math.max(1,Math.ceil(prep/15))*step)
+   if(last<first||last<min)continue
+   for(let t=first;t<=last&&t<limit;t+=step)if(t>=min)slots.add(t)
+   if(last<limit)slots.add(last)
+ }
+ return [...slots].sort((a,b)=>a-b)
 }
 const enc=new TextEncoder(),shop='@store'
 async function hash(pass,salt){
@@ -191,20 +195,29 @@ let selections=d[4].map((g,j)=>g.values[opts[j]])
 if(d[0]!==a||selections.map(v=>v[0]).join(' · ')!==t||selections.reduce((x,v)=>x+v[1],d[2])!==u)return fail('เมนูหรือราคาเปลี่ยน กรุณาโหลดเมนูใหม่')
 sum+=n*u;prep=Math.max(prep,d[5])}
 let start=pick-prep*60000
-const hours=await getHours(),stamp=Date.now(),window16=serviceWindow(hours,stamp,prep)
-if(!window16)return fail('ขณะนี้ร้านปิดรับออเดอร์')
-if(pick<window16.first||pick>window16.close||((pick-window16.first)%900000!==0&&(hours.allDay||pick!==window16.close)))return fail('เวลารับอยู่นอกช่วงที่ร้านกำหนด กรุณาเลือกใหม่')
+const hours=await getHours(),stamp=Date.now()
+if(!hours.enabled)return fail('ขณะนี้ร้านปิดรับออเดอร์')
+if(!pickup19(hours,stamp-1000,prep).includes(pick))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
 if(start<=stamp||sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
 await run('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?)',me.name,now,Math.min(start,now+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
 if(op==='act'){
 let o=await one('SELECT * FROM orders WHERE id=?',id)
-if(!o||!(staff?({0:[1,7],2:[3,9],3:[4],4:[5],5:[6]})[o.s]?.includes(next):o.name===me.name&&next===2&&(o.s===9||o.s===1&&o.deadline>now)))return fail('สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่')
+if(!o||!(staff?({0:[1,7],1:[3],9:[3],2:[3,9],3:[4],4:[5],5:[6]})[o.s]?.includes(next):o.name===me.name&&next===2&&(o.s===9||o.s===1&&o.deadline>now)))return fail('สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่')
+if(next===3){
+ const {checked,expectedCreated,late}=JSON.parse(raw)
+ if(!staff||checked!==true||expectedCreated!==o.created)return fail('ตรวจสอบยอดเงินและเลขออเดอร์อีกครั้ง')
+ if(o.s===1&&o.deadline<=now&&late!==true)return fail('หมดเวลาชำระ กรุณาตรวจรายการในประวัติออเดอร์')
+ if(o.s===1&&o.deadline>now&&late)return fail('กรุณายืนยันจากคิวครัว')
+}
 let end=next===1?Math.min(now+600000,JSON.parse(o.payload).start):o.deadline
 if(next===1&&end<=now)return fail('เลยเวลาเริ่มปรุงแล้ว')
-if(!await one('UPDATE orders SET s=?,deadline=?,sent=? WHERE id=? AND s=? RETURNING id',next,end,next===2?now:o.sent,id,o.s))return fail('สถานะเปลี่ยนแล้ว กรุณารีเฟรชอีกครั้ง')}
+if(next===3){
+ const paid=await one("UPDATE orders SET s=3,payload=json_set(payload,'$.verifiedAt',?,'$.verifiedBy',?) WHERE id=? AND created=? AND s=? RETURNING id",now,me.name,id,o.created,o.s)
+ if(!paid)return fail('สถานะเปลี่ยนแล้ว กรุณาตรวจสอบอีกครั้ง')
+}else if(!await one('UPDATE orders SET s=?,deadline=?,sent=? WHERE id=? AND s=? RETURNING id',next,end,next===2?now:o.sent,id,o.s))return fail('สถานะเปลี่ยนแล้ว กรุณารีเฟรชอีกครั้ง')}
 let result=await (staff?sql('SELECT * FROM orders WHERE s NOT IN (6,7,8,10) AND (s!=1 OR deadline>?) ORDER BY id DESC',now):sql('SELECT * FROM orders WHERE name=? ORDER BY id DESC',me.name)).all()
-return json({createdId,orders:result.results.map(o=>({...JSON.parse(o.payload),cancelBy:undefined,id:o.id,created:o.created,s:o.s===1&&o.deadline<=now?8:o.s,end:o.deadline,sent:o.sent}))},guestCookie)
+return json({createdId,orders:result.results.map(o=>({...JSON.parse(o.payload),cancelBy:undefined,verifiedBy:undefined,id:o.id,created:o.created,s:o.s===1&&o.deadline<=now?8:o.s,end:o.deadline,sent:o.sent}))},guestCookie)
 }catch{return fail('บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง')}}}
 
 // Text-only PDF. All dynamic fields come from numbers or an ISO date.

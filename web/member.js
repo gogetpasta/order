@@ -51,10 +51,10 @@ try{nonce=nonce||crypto.randomUUID()
 let x=await api('create',{order:{customer,phone,nonce,start:+slot.value-(lead()-10)*60000,pick:+slot.value,items:rows.map(r=>[r.n,data[r.i][0],r.t,esc(r.m),r.unit,r.i,r.opts,r.id||''])}})
 remember(customer,phone);orders=x.orders;nonce='';pop.close();rows=[];render();tab(1);receipt(x.createdId)}catch(e){alert(e.message);pop.close();setTimeout(syncHours,0)}finally{busy=false}}
 async function act(id,next){
-if(next===3&&!el('ok'+id).checked)return alert('โปรดยืนยันการตรวจยอดก่อน')
+if(next===3&&!el('ok'+id)?.checked)return alert('โปรดยืนยันการตรวจยอดก่อน')
 if(next===7&&!confirm('ปฏิเสธรายการนี้หรือไม่'))return
 let ver=version
-try{let x=await api('act',{staff:view===2,id,next});if(ver===version){version++;orders=x.orders;draw();if(view===2)kitchen.update();return true}}catch(e){alert(e.message);return false}}
+try{let x=await api('act',{staff:view===2,id,next,checked:next===3,expectedCreated:orders.find(o=>o.id===id)?.created});if(ver===version){version++;orders=x.orders;draw();if(view===2)kitchen.update();return true}}catch(e){alert(e.message);return false}}
 async function storeMenu(sampleMode){
 let link=sampleMode?'':source.value.trim()
 await loadMenu(link?'link':'sample')
@@ -196,6 +196,21 @@ const kitchen=(()=>{
        d.append(title)
        for(const line of [...(o.s===10?['เหตุผล • '+o.cancelReason,'ยกเลิกโดย '+o.cancelBy+' · '+dt(o.cancelAt),'สถานะก่อนยกเลิก • '+labels[o.cancelFrom],'หากมีเงินโอนเข้า ให้ตรวจสอบการคืนเงินแยกต่างหาก']:[]),'นัดรับ '+dt(o.pick),...o.items.map(([n,a,t])=>n+' × '+a+' '+t)]){
          const p=document.createElement('div');p.textContent=line;d.append(p)
+       }
+       if(o.s===8){
+         const button=document.createElement('button')
+         button.textContent='ตรวจยอดเงินเข้าและรับออเดอร์ที่หมดเวลา'
+         button.onclick=async()=>{
+           if(!confirm(number(o.id)+' · '+money(o.sum)+' · นัดรับ '+dt(o.pick)+'\nยืนยันว่าตรวจเงินเข้าจริง สลิปไม่ซ้ำ และตกลงเวลารับกับลูกค้าแล้ว ต้องการนำกลับเข้าคิวหรือไม่?'))return
+           button.disabled=true
+           try{
+             const v=version
+             const x=await api('act',{staff:true,id:o.id,next:3,checked:true,late:true,expectedCreated:o.created})
+             if(view!==2||v!==version)return
+             version++;orders=x.orders;draw();update();select(0)
+           }catch(e){alert(e.message);button.disabled=false}
+         }
+         d.append(button)
        }
        out.append(d)
      }
