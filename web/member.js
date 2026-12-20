@@ -45,10 +45,10 @@ catch(e){if(!auto)alert(e.message);else if(v===2)kitchen.error()}}
 async function finish(){
 if(busy)return
 let customer=el('buyer').value.trim(),phone=el('phone').value.replace(/[ -]/g,'');if(!customer||!/^0[0-9]{8,9}$/.test(phone))return alert('กรุณาตรวจชื่อและเบอร์โทร')
-if(!rows.length||+slot.value!==Number(el("checkout").dataset.pick)||+slot.value<Date.now()+lead()*60000-1000){pop.close();times();alert('กรุณาเลือกเวลารับอีกครั้ง');return}
+if(!rows.length||+slot.value!==Number(el("checkout").dataset.pick)||+slot.value<Date.now()+300000){pop.close();times();alert('กรุณาเลือกเวลารับอีกครั้ง');return}
 busy=true
 try{nonce=nonce||crypto.randomUUID()
-let x=await api('create',{order:{customer,phone,nonce,start:+slot.value-(lead()-10)*60000,pick:+slot.value,items:rows.map(r=>[r.n,data[r.i][0],r.t,esc(r.m),r.unit,r.i,r.opts,r.id||''])}})
+let x=await api('create',{order:{customer,phone,nonce,pick:+slot.value,items:rows.map(r=>[r.n,data[r.i][0],r.t,esc(r.m),r.unit,r.i,r.opts,r.id||''])}})
 remember(customer,phone);orders=x.orders;nonce='';pop.close();rows=[];render();tab(1);receipt(x.createdId)}catch(e){alert(e.message);pop.close();setTimeout(syncHours,0)}finally{busy=false}}
 async function act(id,next){
 if(next===3&&!el('ok'+id)?.checked)return alert('โปรดยืนยันการตรวจยอดก่อน')
@@ -100,7 +100,7 @@ const kitchen=(()=>{
  <p><label><input style="width:auto" type="checkbox" id="all14"> เปิด 24 ชั่วโมง</label></p>
  <div class="row12"><label>เปิด <input type="time" required id="open14"></label>
  <label>ปิด <input type="time" required id="close14"></label></div>
- <p>เริ่มนัดรับหลังเปิดร้าน 15 นาที หรือช้ากว่านั้นตามเวลาเตรียมอาหาร ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
+ <p>เริ่มนัดรับหลังเปิดร้าน 15 นาที ระหว่างวันมีรอบด่วนประมาณ 7 นาที ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
  <p>เอาเครื่องหมายเปิดรับออเดอร์ออกเพื่อพักรับชั่วคราว ออเดอร์เดิมยังดำเนินการต่อได้</p>
  <button>บันทึกเวลาร้าน</button> <span role="status" id="result14"></span></form>`)
  host.append(prefs)

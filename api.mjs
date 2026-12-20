@@ -3,11 +3,12 @@ function pickup19(h,now,prep){
  const step=900000,day=86400000,base=Math.floor((now+25200000)/day)*day-25200000
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
  const begin=h.allDay?0:at(h.open),stop=h.allDay?day:at(h.close)
- const min=now+(prep+10)*60000,limit=base+day*2,slots=new Set()
+ const min=Math.floor(now/60000)*60000+420000,limit=base+day*2,slots=new Set()
  for(const d of [-1,0,1]){
    const start=base+d*day+begin,last=base+d*day+stop+(stop<begin?day:0)
-   const first=start+(h.allDay?0:Math.max(1,Math.ceil(prep/15))*step)
+   const first=start+(h.allDay?0:step)
    if(last<first||last<min)continue
+   if(min>=first&&min<=last&&min<limit)slots.add(min)
    for(let t=first;t<=last&&t<limit;t+=step)if(t>=min)slots.add(t)
    if(last<limit)slots.add(last)
  }
@@ -197,9 +198,10 @@ sum+=n*u;prep=Math.max(prep,d[5])}
 let start=pick-prep*60000
 const hours=await getHours(),stamp=Date.now()
 if(!hours.enabled)return fail('ขณะนี้ร้านปิดรับออเดอร์')
-if(!pickup19(hours,stamp-1000,prep).includes(pick))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
-if(start<=stamp||sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
-await run('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?)',me.name,now,Math.min(start,now+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)}
+if(pick<stamp+300000||![stamp,stamp-60000].some(t=>pickup19(hours,t,prep).includes(pick)))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
+start=Math.max(stamp,start)
+if(sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
+await run('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?)',me.name,now,Math.min(pick,stamp+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
 if(op==='act'){
 let o=await one('SELECT * FROM orders WHERE id=?',id)

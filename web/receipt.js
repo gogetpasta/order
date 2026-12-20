@@ -4,10 +4,10 @@ document.head.append(style)
 function forget(){document.cookie='pastaContact=; Path=/; Max-Age=0; Secure; SameSite=Lax'}
 function remember(customer,phone){if(!el('memo').checked)return forget();document.cookie='pastaContact='+encodeURIComponent(JSON.stringify([customer,phone]))+'; Path=/; Max-Age=15552000; Secure; SameSite=Lax'}
 function check(){
-if(+slot.value<Date.now()+lead()*60000-1000){times();alert('กรุณาเลือกเวลารับใหม่');return}
+if(+slot.value<Date.now()+300000){times();alert('กรุณาเลือกเวลารับใหม่');return}
 let buyer='',tel=''
 try{[buyer,tel]=JSON.parse(decodeURIComponent(document.cookie.split('; ').find(s=>s.startsWith('pastaContact=')).slice(13)))}catch{}
-show('ข้อมูลผู้รับอาหาร','<form id="checkout"><label>ชื่อผู้รับ<input id="buyer" autocomplete="name" maxlength="60" required placeholder="ชื่อสำหรับเรียกรับอาหาร"></label><label>เบอร์ติดต่อ<input type="tel" id="phone" maxlength="16" autocomplete="tel" required placeholder="08X XXX XXXX"></label><label><input type="checkbox" id="memo" checked> จำชื่อและเบอร์ในเครื่องนี้ 180 วัน</label><small>ใช้คุกกี้เพื่อกรอกให้อัตโนมัติครั้งถัดไป <button type="button" class="soft" id="forget">ลบข้อมูลที่จำไว้</button></small>'+listing(false)+'<p>รับที่ร้าน '+slot.selectedOptions[0].text+' น.</p><b>ยอดรวม ฿'+sum+'</b><button class="wide">สร้างใบสรุปออเดอร์</button></form>')
+show('ข้อมูลผู้รับอาหาร','<form id="checkout"><label>ชื่อผู้รับ<input id="buyer" autocomplete="name" maxlength="60" required placeholder="ชื่อสำหรับเรียกรับอาหาร"></label><label>เบอร์ติดต่อ<input type="tel" id="phone" maxlength="16" autocomplete="tel" required placeholder="08X XXX XXXX"></label><label><input type="checkbox" id="memo" checked> จำชื่อและเบอร์ในเครื่องนี้ 180 วัน</label><small>ใช้คุกกี้เพื่อกรอกให้อัตโนมัติครั้งถัดไป <button type="button" class="soft" id="forget">ลบข้อมูลที่จำไว้</button></small>'+listing(false)+'<p>รับที่ร้าน '+slot.selectedOptions[0].text+'</p><b>ยอดรวม ฿'+sum+'</b><button class="wide">สร้างใบสรุปออเดอร์</button></form>')
 el('buyer').value=profile?.customer||buyer;el('phone').value=profile?.phone||tel
 el('forget').onclick=()=>{forget();el('buyer').value='';el('phone').value='';el('memo').checked=false}
 el('checkout').dataset.pick=slot.value

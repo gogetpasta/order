@@ -31,11 +31,12 @@ function pickup19(h,now,prep){
  const step=900000,day=86400000,base=Math.floor((now+25200000)/day)*day-25200000
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
  const begin=h.allDay?0:at(h.open),stop=h.allDay?day:at(h.close)
- const min=now+(prep+10)*60000,limit=base+day*2,slots=new Set()
+ const min=Math.floor(now/60000)*60000+420000,limit=base+day*2,slots=new Set()
  for(const d of [-1,0,1]){
    const start=base+d*day+begin,last=base+d*day+stop+(stop<begin?day:0)
-   const first=start+(h.allDay?0:Math.max(1,Math.ceil(prep/15))*step)
+   const first=start+(h.allDay?0:step)
    if(last<first||last<min)continue
+   if(min>=first&&min<=last&&min<limit)slots.add(min)
    for(let t=first;t<=last&&t<limit;t+=step)if(t>=min)slots.add(t)
    if(last<limit)slots.add(last)
  }
@@ -51,7 +52,7 @@ function times(){
  for(const t of dates){
    const label=t>=tomorrow?'พรุ่งนี้':'วันนี้'
    if(group?.label!==label){group=document.createElement('optgroup');group.label=label;slot.append(group)}
-   group.append(new Option(label+' · '+new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.',String(t)))
+   group.append(new Option(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.',String(t)))
  }
  const hours=h?(h.allDay?'24 ชั่วโมง':h.open+'–'+h.close+' น.'):''
  const label=!h?'กำลังตรวจสอบเวลาเปิดร้าน':!h.enabled?'พักรับออเดอร์ชั่วคราว':!ok?'ไม่มีรอบรับที่ว่าง':dates[0]>=tomorrow?'สั่งล่วงหน้าสำหรับพรุ่งนี้ได้':'เลือกวันรับได้วันนี้หรือพรุ่งนี้'
