@@ -318,8 +318,21 @@ async function webhook25(req,env,ctx){
 }
 function notify25(env,ctx,id,pick,items,sum){
  if(!env.LINE_CHANNEL_ACCESS_TOKEN||!lineGroup25(env.LINE_GROUP_ID))return
- const time=new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
- const dishes=items.slice(0,12).map(([n,a,t])=>n+' × '+a.slice(0,90)+(t?' · '+t.slice(0,90):'')).join('\n')
- const text='🔔 GO GET PASTA!  #P'+String(id).padStart(3,'0')+'\nนัดรับ '+time+' น.\n'+dishes+(items.length>12?'\nดูรายการที่เหลือในคิวครัว':'')+'\nยอดรวม ฿'+sum+'\nรอตรวจเงินเข้า • ตรวจสลิปและยอดก่อนเริ่มปรุง\nhttps://order.gogetpasta-th.workers.dev/'
+ const thaiDay=ms=>Math.floor((ms+7*3600000)/86400000)
+ const delta=thaiDay(pick)-thaiDay(Date.now())
+ const day=delta===0?'วันนี้ ':delta===1?'พรุ่งนี้ ':''
+ const date=new Date(pick)
+ const time=date.toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short'})+' '+date.toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const dishes=items.slice(0,12).map(([n,a,t])=>'■ '+n+' × '+a.slice(0,90)+(t?' · '+t.slice(0,90):'')).join('\n')
+ const text=`🔔 NEW ORDER!  #P${String(id).padStart(3,'0')}
+นัดรับ ${day}${time} น.
+
+${dishes}${items.length>12?'\nดูรายการที่เหลือในคิวครัว':''}
+
+ยอดรวม ฿${sum}
+
+รอตรวจเงินเข้า • ตรวจสลิปและยอดก่อนเริ่มปรุง
+
+https://order.gogetpasta-th.workers.dev/`
  ctx.waitUntil(lineSend25(env,{to:env.LINE_GROUP_ID,messages:[{type:'text',text}]}))
 }
