@@ -141,13 +141,18 @@ let g=cookie(req,'pguest')
 if(!/^[a-f0-9-]{36}$/.test(g)){g=crypto.randomUUID();guestCookie='pguest='+g+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=15552000'}
 me={name:'guest:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(g))),n=>n.toString(16).padStart(2,'0')).join('')}}
 if(!me)return json({expired:true,error:'กรุณาเข้าสู่ระบบอีกครั้ง'})
+// Freeze legacy history once. All new pending orders have a NULL deadline.
+if(['list','create','act','cancelOrder','report'].includes(op)&&!await one("SELECT val FROM config WHERE key='noExpiry28'")){
+ await run(`UPDATE orders SET s=CASE WHEN deadline<=? AND json_extract(payload,'$.pick')<? THEN 8 ELSE 1 END, deadline=NULL WHERE s=1 AND deadline IS NOT NULL`,now,now)
+ await run("INSERT OR IGNORE INTO config VALUES('noExpiry28',?)",String(now))
+}
 if(op==='cancelOrder'){
  if(!staff||!me.name.startsWith('@'))return fail('เฉพาะพนักงานร้าน')
  const {reason,expected}=JSON.parse(raw)
  if(!Number.isSafeInteger(id)||![0,1,2,3,4,5,9].includes(expected)||typeof reason!=='string'||!reason.trim()||reason.trim().length>160)
    return fail('กรุณาระบุเหตุผลไม่เกิน 160 ตัวอักษร')
  const changed=await one(`UPDATE orders SET s=10,payload=json_set(payload,'$.cancelReason',?,'$.cancelAt',?,'$.cancelFrom',?,'$.cancelBy',?)
-   WHERE id=? AND s=? AND (s!=1 OR deadline>?) RETURNING id`,reason.trim(),now,expected,me.name,id,expected,now)
+   WHERE id=? AND s=? RETURNING id`,reason.trim(),now,expected,me.name,id,expected)
  if(!changed)return fail('สถานะออเดอร์เปลี่ยนแล้ว กรุณารีเฟรชและตรวจสอบอีกครั้ง')
 }
 if(op==='report'||op==='salesPdf'){
@@ -171,10 +176,10 @@ if(op==='report'||op==='salesPdf'){
   }
   if(!Number.isSafeInteger(before)||before<1)return fail('ตรวจสอบหน้า')
   const rows=await sql(`SELECT id,created,s,payload FROM orders WHERE created>=? AND created<? AND id<?
-    AND (s IN (6,7,8,10) OR (s=1 AND deadline<=?)) ORDER BY id DESC LIMIT 21`,from,until,before,now).all()
+    AND s IN (6,7,8,10) ORDER BY id DESC LIMIT 21`,from,until,before).all()
   const history=rows.results.slice(0,20).map(r=>{
     const {sum,pick,items,customer,cancelBy,cancelAt,cancelReason,cancelFrom}=JSON.parse(r.payload)
-    return {cancelBy,cancelAt,cancelReason,cancelFrom,id:r.id,created:r.created,s:r.s===1?8:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
+    return {cancelBy,cancelAt,cancelReason,cancelFrom,id:r.id,created:r.created,s:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
   })
   return json({history,more:rows.results.length>20})
 }
@@ -202,26 +207,24 @@ if(!hours.enabled)return fail('ขณะนี้ร้านปิดรับ�
 if(pick<stamp+300000||![stamp,stamp-60000].some(t=>pickup19(hours,t,prep).includes(pick)))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
 start=Math.max(stamp,start)
 if(sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
-const added=await one('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?) RETURNING id',me.name,now,Math.min(pick,stamp+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)
-if(added)notify25(env,ctx,added.id,pick,items,sum)}
+const added=await one('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?) RETURNING id',me.name,now,null,JSON.stringify({customer,phone,pick,start,items,sum}),key)
+if(added)notify25(env,ctx,added.id,pick,items,sum,customer,phone)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
 if(op==='act'){
 let o=await one('SELECT * FROM orders WHERE id=?',id)
-if(!o||!(staff?({0:[1,7],1:[3],9:[3],2:[3,9],3:[4],4:[5],5:[6]})[o.s]?.includes(next):o.name===me.name&&next===2&&(o.s===9||o.s===1&&o.deadline>now)))return fail('สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่')
+if(!o||!(staff?({0:[1,7],1:[3],8:[3],9:[3],2:[3,9],3:[4],4:[5],5:[6]})[o.s]?.includes(next):o.name===me.name&&next===2&&(o.s===9||o.s===1)))return fail('สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่')
 if(next===3){
  const {checked,expectedCreated,late}=JSON.parse(raw)
  if(!staff||checked!==true||expectedCreated!==o.created)return fail('ตรวจสอบยอดเงินและเลขออเดอร์อีกครั้ง')
- if(o.s===1&&o.deadline<=now&&late!==true)return fail('หมดเวลาชำระ กรุณาตรวจรายการในประวัติออเดอร์')
- if(o.s===1&&o.deadline>now&&late)return fail('กรุณายืนยันจากคิวครัว')
+ if(o.s===8&&late!==true)return fail('กรุณายืนยันจากประวัติ')
 }
-let end=next===1?Math.min(now+600000,JSON.parse(o.payload).start):o.deadline
-if(next===1&&end<=now)return fail('เลยเวลาเริ่มปรุงแล้ว')
+let end=null
 if(next===3){
  const paid=await one("UPDATE orders SET s=3,payload=json_set(payload,'$.verifiedAt',?,'$.verifiedBy',?) WHERE id=? AND created=? AND s=? RETURNING id",now,me.name,id,o.created,o.s)
  if(!paid)return fail('สถานะเปลี่ยนแล้ว กรุณาตรวจสอบอีกครั้ง')
 }else if(!await one('UPDATE orders SET s=?,deadline=?,sent=? WHERE id=? AND s=? RETURNING id',next,end,next===2?now:o.sent,id,o.s))return fail('สถานะเปลี่ยนแล้ว กรุณารีเฟรชอีกครั้ง')}
-let result=await (staff?sql('SELECT * FROM orders WHERE s NOT IN (6,7,8,10) AND (s!=1 OR deadline>?) ORDER BY id DESC',now):sql('SELECT * FROM orders WHERE name=? ORDER BY id DESC',me.name)).all()
-return json({createdId,orders:result.results.map(o=>({...JSON.parse(o.payload),cancelBy:undefined,verifiedBy:undefined,id:o.id,created:o.created,s:o.s===1&&o.deadline<=now?8:o.s,end:o.deadline,sent:o.sent}))},guestCookie)
+let result=await (staff?sql('SELECT * FROM orders WHERE s NOT IN (6,7,8,10) ORDER BY id DESC'):sql('SELECT * FROM orders WHERE name=? ORDER BY id DESC',me.name)).all()
+return json({createdId,orders:result.results.map(o=>({...JSON.parse(o.payload),cancelBy:undefined,verifiedBy:undefined,id:o.id,created:o.created,s:o.s,end:null,sent:o.sent}))},guestCookie)
 }catch{return fail('บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง')}}}
 
 // Text-only PDF. All dynamic fields come from numbers or an ISO date.
@@ -316,7 +319,7 @@ async function webhook25(req,env,ctx){
  }
  return new Response('OK')
 }
-function notify25(env,ctx,id,pick,items,sum){
+function notify25(env,ctx,id,pick,items,sum,customer,phone){
  if(!env.LINE_CHANNEL_ACCESS_TOKEN||!lineGroup25(env.LINE_GROUP_ID))return
  const thaiDay=ms=>Math.floor((ms+7*3600000)/86400000)
  const delta=thaiDay(pick)-thaiDay(Date.now())
@@ -324,15 +327,18 @@ function notify25(env,ctx,id,pick,items,sum){
  const date=new Date(pick)
  const time=date.toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short'})+' '+date.toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
  const dishes=items.slice(0,12).map(([n,a,t])=>'■ '+n+' × '+a.slice(0,90)+(t?' · '+t.slice(0,90):'')).join('\n')
- const text=`🔔 NEW ORDER!  #P${String(id).padStart(3,'0')}
+ const text=`${delta===0?"🔥":""}💚 NEW ORDER!  #P${String(id).padStart(3,'0')}
+คุณ ${customer.trim().replace(/\s+/g,' ')} (โทร: ${phone})
 นัดรับ ${day}${time} น.
 
 ${dishes}${items.length>12?'\nดูรายการที่เหลือในคิวครัว':''}
 
 ยอดรวม ฿${sum}
 
-รอตรวจเงินเข้า • ตรวจสลิปและยอดก่อนเริ่มปรุง
+รอตรวจเงินเข้า...
 
+1) กดยืนยันตรวจสลิป
+2) กดยืนยันเริ่มปรุง ↓↓↓
 https://order.gogetpasta-th.workers.dev/`
  ctx.waitUntil(lineSend25(env,{to:env.LINE_GROUP_ID,messages:[{type:'text',text}]}))
 }

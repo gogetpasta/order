@@ -55,13 +55,11 @@ style.textContent+=`
 @keyframes fall14{to{transform:translate(var(--drift),460px) rotate(700deg);opacity:0}}
 @media(prefers-reduced-motion:reduce){.thanks14 i{display:none}}
 `
-let timerPay
 pop.addEventListener('close',()=>{if(!pop.open)delete pop.dataset.active15})
 function receipt(id){
- clearInterval(timerPay)
  const o=orders.find(x=>x.id===id);if(!o)return
  pop.dataset.active15=String(id)
- const go=o.s===1&&o.end>Date.now()
+ const go=o.s===1
  show('ใบสรุปออเดอร์','<p class="tip14"><b>แคปหน้าจอใบสรุปนี้ไว้ส่งให้ร้านทาง LINE</b><br>ถ้ารายการยาว ให้แคปหลายภาพจนครบ</p><div id="slip"></div>'+
  (go?'<button class="wide" id="skip">ถัดไป · ชำระเงินด้วย QR Code</button>':chat14))
  el('slip').innerHTML=ticket(o);pop.scrollTop=0
@@ -69,7 +67,6 @@ function receipt(id){
 }
 function thanks14(o){
  pop.dataset.active15=String(o.id)
- clearInterval(timerPay)
  show('GO GET PASTA!',`<div class="thanks14"><strong>ขอบคุณครับ!</strong><h2>${code(o)}</h2>
  <b>รอพนักงานตรวจสลิป</b>
  <p>แจ้งโอนในระบบแล้ว กรุณาอย่าโอนซ้ำ</p>
@@ -90,11 +87,11 @@ async function payment(id){
  try{
  const x=await api('list'),o=x.orders.find(v=>v.id===id)
  if(!pop.open||!el('skip'))return
- if(!o||o.s!==1||o.end<=Date.now()){pop.close();historyPage();alert('ตรวจสอบสถานะก่อนชำระเงิน');return}
+ if(!o||o.s!==1){pop.close();historyPage();alert('ตรวจสอบสถานะก่อนชำระเงิน');return}
  const url='https://promptpay.io/0896905945/'+o.sum
  show('ชำระเงิน '+code(o),`<div id="pay">
  <strong>฿${o.sum.toLocaleString('th-TH',{minimumFractionDigits:2})}</strong>
- <b>ชำระผ่านพร้อมเพย์</b><div style="margin-top:5px;font-size:15px;line-height:1.5">ชื่อบัญชี: น.ส.ครองฤทัย พุทธินันทกุล</div><p id="timeLeft"></p>
+ <b>ชำระผ่านพร้อมเพย์</b><div style="margin-top:5px;font-size:15px;line-height:1.5">ชื่อบัญชี: น.ส.ครองฤทัย พุทธินันทกุล</div>
  <img id="qrpay" alt="QR พร้อมเพย์สำหรับยอด ${o.sum} บาท">
  <p id="badQR" hidden>โหลด QR ไม่สำเร็จ <button class="soft" id="retry14">ลองอีกครั้ง</button></p>
  <p class="tip14"><b>แคปหน้าจอ QR Code นี้</b><br>เปิดแอปธนาคาร เลือกสแกนจากรูปภาพ<br>ตรวจชื่อผู้รับและยอดเงินก่อนโอน</p>
@@ -113,13 +110,5 @@ async function payment(id){
    if(await act(id,2)){if(pop.open&&btn.isConnected)thanks14(o)}
    else btn.disabled=false
  }
- clearInterval(timerPay)
- function update(){
-   if(!pop.open||!el('timeLeft')){clearInterval(timerPay);return}
-   let t=Math.ceil((o.end-Date.now())/1000)
-   if(t<=0&&!btn.disabled){clearInterval(timerPay);el('pay').innerHTML='<p>หมดเวลาชำระเงิน หากโอนแล้ว กรุณาส่งสลิปและใบสรุปให้ร้านทาง LINE อย่าโอนซ้ำ</p>'+chat14;return}
-   el('timeLeft').textContent='เวลาชำระที่เหลือ '+Math.floor(Math.max(0,t)/60)+':'+String(Math.max(0,t)%60).padStart(2,'0')
- }
- timerPay=setInterval(update,1000);update()
  }catch(e){alert(e.message)}
 }

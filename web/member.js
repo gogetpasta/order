@@ -258,7 +258,7 @@ const kitchen=(()=>{
    displaySound()
  }
  function stopSound(){
-   wanted=false
+   wanted=false;nextRing24=0
    const old=ctx;ctx=null
    if(old){old.onstatechange=null;try{old.close().catch(()=>{})}catch{}}
    displaySound()
@@ -268,11 +268,22 @@ const kitchen=(()=>{
    if(on){stopSound();return}
    prepareSound()
    const current=ctx
-   if(on)play([0])
+   if(on){play([0]);paymentReminder(true)}
    else if(current)current.onstatechange=()=>{
      displaySound()
-     if(on&&current===ctx){current.onstatechange=displaySound;play([0])}
+     if(on&&current===ctx){current.onstatechange=displaySound;play([0]);paymentReminder(true)}
    }
+ }
+ let nextRing24=0
+ function paymentReminder(justPlayed=false){
+   const now=Date.now()
+   if(view!==2||!active||!on){nextRing24=0;return}
+   const pending=orders.filter(o=>o.s===2||o.s===9||o.s===1)
+   if(!pending.length){nextRing24=0;return}
+   if(justPlayed){nextRing24=now+10000;return}
+   if(document.hidden||now<nextRing24)return
+   play([pending.some(o=>o.s===2)?1:0])
+   nextRing24=now+10000
  }
  function update(initial=false){
    if(initial){
@@ -293,7 +304,7 @@ const kitchen=(()=>{
    tabs[0].textContent='คิวครัว ('+orders.filter(o=>o.s<6||o.s===9).length+')'
    if(messages.length)el('event12').textContent=messages.join(' · ')
    else if(!initial)el('event12').textContent=''
-   play(types);checkDue()
+   play(types);paymentReminder(types.size>0);checkDue()
  }
  function checkDue(){
    const hit=orders.filter(o=>o.s===3&&o.start<=Date.now()&&!due.has(o.id))
@@ -302,7 +313,7 @@ const kitchen=(()=>{
      el('event12').textContent='ถึงเวลาเริ่มปรุง '+hit.map(o=>number(o.id)).join(', ')
    }
  }
- setInterval(()=>{if(view===2){checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
+ setInterval(()=>{if(view===2){paymentReminder();checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view===2)refresh(2,true)})
  return {prepareSound,update,reportIfOpen(){if(page===1||page===2)report()},
    reset(){lock();page=0;seq++;active=false;stopSound();out.replaceChildren();previous.clear();due.clear()},
