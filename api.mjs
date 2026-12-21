@@ -21,6 +21,7 @@ return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits
 const cookie=(req,key)=>(req.headers.get('cookie')||'').split('; ').find(v=>v.startsWith(key+'='))?.slice(key.length+1)||'-'
 export default {async fetch(req,env,ctx){
 let url=new URL(req.url),path=url.pathname,now=Date.now()
+if(path==='/line-webhook')return webhook25(req,env,ctx)
 if(path!='/api'){
 let f=path==='/'?'/index.html':path
 if(!Object.hasOwn(assets,f))return new Response('404',{status:404})
@@ -201,7 +202,8 @@ if(!hours.enabled)return fail('ขณะนี้ร้านปิดรับ�
 if(pick<stamp+300000||![stamp,stamp-60000].some(t=>pickup19(hours,t,prep).includes(pick)))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
 start=Math.max(stamp,start)
 if(sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
-await run('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?)',me.name,now,Math.min(pick,stamp+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)}
+const added=await one('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?) RETURNING id',me.name,now,Math.min(pick,stamp+600000),JSON.stringify({customer,phone,pick,start,items,sum}),key)
+if(added)notify25(env,ctx,added.id,pick,items,sum)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
 if(op==='act'){
 let o=await one('SELECT * FROM orders WHERE id=?',id)
@@ -274,4 +276,50 @@ function dailyPdf(day,rows,cancelled){
    pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n'
  }
  return pdf+xref+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n'
+}
+
+const lineGroup25=s=>typeof s==='string'&&/^C[0-9a-f]{32}$/i.test(s)
+async function lineSend25(env,body,reply=false){
+ const headers={'Content-Type':'application/json',Authorization:'Bearer '+env.LINE_CHANNEL_ACCESS_TOKEN}
+ if(!reply)headers['X-Line-Retry-Key']=crypto.randomUUID()
+ for(let n=0;n<(reply?1:3);n++){
+   if(n)await new Promise(resolve=>setTimeout(resolve,500*n))
+   try{
+     const r=await fetch('https://api.line.me/v2/bot/message/'+(reply?'reply':'push'),{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(5500)})
+     if(r.ok||(!reply&&r.status===409))return true
+     console.error('LINE delivery failed',r.status)
+     if(r.status<500)return false
+   }catch{console.error('LINE network error')}
+ }
+ return false
+}
+async function webhook25(req,env,ctx){
+ if(req.method!=='POST')return new Response('POST only',{status:405})
+ if(!env.LINE_CHANNEL_SECRET||!env.LINE_CHANNEL_ACCESS_TOKEN)return new Response('Missing LINE settings',{status:503})
+ const raw=await req.arrayBuffer()
+ try{
+   const sig=Uint8Array.from(atob(req.headers.get('x-line-signature')||''),v=>v.charCodeAt(0))
+   const key=await crypto.subtle.importKey('raw',enc.encode(env.LINE_CHANNEL_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify'])
+   if(!await crypto.subtle.verify('HMAC',key,sig,raw))throw Error()
+ }catch{return new Response('Invalid signature',{status:401})}
+ const {events}=JSON.parse(new TextDecoder().decode(raw))
+ for(const e of events||[]){
+   const id=e.source?.groupId
+   if(e.mode==='standby'||e.source?.type!=='group'||!lineGroup25(id)||e.message?.type!=='text'||!e.replyToken)continue
+   const cmd=e.message.text.trim().toLowerCase()
+   if(cmd==='#groupid'&&!env.LINE_GROUP_ID){
+     ctx.waitUntil(lineSend25(env,{replyToken:e.replyToken,messages:[{type:'text',text:id}]},true))
+   }
+   if(cmd==='#test'&&id===env.LINE_GROUP_ID){
+     ctx.waitUntil(lineSend25(env,{to:id,messages:[{type:'text',text:'✅ GO GET PASTA! • ทดสอบส่งแจ้งเตือนเข้ากลุ่มครัวสำเร็จ'}]}))
+   }
+ }
+ return new Response('OK')
+}
+function notify25(env,ctx,id,pick,items,sum){
+ if(!env.LINE_CHANNEL_ACCESS_TOKEN||!lineGroup25(env.LINE_GROUP_ID))return
+ const time=new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+ const dishes=items.slice(0,12).map(([n,a,t])=>n+' × '+a.slice(0,90)+(t?' · '+t.slice(0,90):'')).join('\n')
+ const text='🔔 GO GET PASTA!  #P'+String(id).padStart(3,'0')+'\nนัดรับ '+time+' น.\n'+dishes+(items.length>12?'\nดูรายการที่เหลือในคิวครัว':'')+'\nยอดรวม ฿'+sum+'\nรอตรวจเงินเข้า • ตรวจสลิปและยอดก่อนเริ่มปรุง\nhttps://order.gogetpasta-th.workers.dev/'
+ ctx.waitUntil(lineSend25(env,{to:env.LINE_GROUP_ID,messages:[{type:'text',text}]}))
 }
