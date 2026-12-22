@@ -120,7 +120,7 @@ const kitchen=(()=>{
      shopHours=x.hours;times();status.textContent='บันทึกแล้ว · '+el('availability').textContent
    }catch(e){status.textContent=e.message}finally{button.disabled=false}
  }
- let page=0,seq=0,ctx,on=false,previous=new Map(),due=new Set(),follow=true
+ let page=0,seq=0,ctx,on=false,previous=new Map(),follow=true
  const day=el('day12'),out=el('result12'),sound=el('sound12'),live=el('live12')
  const today=()=>new Date(Date.now()+25200000).toISOString().slice(0,10)
  const money=n=>'฿'+n.toLocaleString('th-TH',{maximumFractionDigits:2})
@@ -289,7 +289,7 @@ const kitchen=(()=>{
    if(initial){
      active=true
      if(!wanted)prepareSound()
-     previous.clear();due.clear();follow=true;day.value=today();select(0)
+     previous.clear();follow=true;day.value=today();select(0)
      tabs[3].hidden=el('settings').hidden;el('event12').textContent=''
    }
    live.textContent='อัปเดตล่าสุด '+clock(Date.now())+' น. · ทุก 10 วินาที'
@@ -304,19 +304,12 @@ const kitchen=(()=>{
    tabs[0].textContent='คิวครัว ('+orders.filter(o=>o.s<6||o.s===9).length+')'
    if(messages.length)el('event12').textContent=messages.join(' · ')
    else if(!initial)el('event12').textContent=''
-   play(types);paymentReminder(types.size>0);checkDue()
+   play(types);paymentReminder(types.size>0)
  }
- function checkDue(){
-   const hit=orders.filter(o=>o.s===3&&o.start<=Date.now()&&!due.has(o.id))
-   if(hit.length){
-     hit.forEach(o=>due.add(o.id));play([2])
-     el('event12').textContent='ถึงเวลาเริ่มปรุง '+hit.map(o=>number(o.dailyNo??o.id)).join(', ')
-   }
- }
- setInterval(()=>{if(view===2){paymentReminder();checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
+ setInterval(()=>{if(view===2){paymentReminder();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view===2)refresh(2,true)})
  return {prepareSound,update,reportIfOpen(){if(page===1||page===2)report()},
-   reset(){lock();page=0;seq++;active=false;stopSound();out.replaceChildren();previous.clear();due.clear()},
+   reset(){lock();page=0;seq++;active=false;stopSound();out.replaceChildren();previous.clear()},
    ok(){live.textContent='อัปเดตล่าสุด '+clock(Date.now())+' น. · ทุก 10 วินาที'},
    error(){live.textContent='อัปเดตคิวไม่ได้ • กรุณาตรวจอินเทอร์เน็ตแล้วกดรีเฟรช'}}
 })()

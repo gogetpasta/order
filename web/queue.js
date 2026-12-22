@@ -27,7 +27,7 @@ const size='font-size:clamp(26px,2.3vw,34px);font-weight:800;line-height:1.3'
 const contact=k?'<div style="font-size:22px;font-weight:800;line-height:1.35;color:#31233e">'+esc(o.customer||'สมาชิก')+' <span style="white-space:nowrap;color:#674578">'+esc(o.phone||'')+'</span></div>':''
 const when=new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const pickup=today?'<div style="background:#382343;color:#ffe358;border-radius:13px;padding:10px 12px;margin:6px 0;'+size+'"><div style="font-size:17px">นัดรับวันนี้ · '+when.split(' ').slice(0,2).join(' ')+'</div>'+clock(pick)+' น.</div>':'<b>นัดรับ '+when+' น.</b>'
-return '<div class="order">'+contact+'<small>สั่งเมื่อ '+dt(o.created)+'</small><div class="line"><h2 style="'+(k?size:'')+'">#P'+String(o.dailyNo??id).padStart(3,'0')+'</h2><b>฿'+sum+'</b></div>'+pickup+'<div class="state '+(s>=3&&s<=6?'done':'')+'">'+(k&&s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</div>'+(k&&s<6?'<p id="due'+id+'">ควรเริ่ม '+dt(start)+' น.</p>':'')+o.items.map(([n,a,t,m,u])=>k?'<div class="dish19"><b>'+n+' × '+a+'</b>'+(t?'<div class="opts19">'+t+'</div>':'')+(m?'<div class="note19">หมายเหตุ · '+m+'</div>':'')+'</div>':'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'}
+return '<div class="order">'+contact+'<small>สั่งเมื่อ '+dt(o.created)+'</small><div class="line"><h2 style="'+(k?size:'')+'">#P'+String(o.dailyNo??id).padStart(3,'0')+'</h2><b>฿'+sum+'</b></div>'+pickup+'<div class="state '+(s>=3&&s<=6?'done':'')+'">'+(k&&s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</div>'+o.items.map(([n,a,t,m,u])=>k?'<div class="dish19"><b>'+n+' × '+a+'</b>'+(t?'<div class="opts19">'+t+'</div>':'')+(m?'<div class="note19">หมายเหตุ · '+m+'</div>':'')+'</div>':'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'}
 function draw(){
 if(view===1&&pop.open&&pop.dataset.active15){
  const x=orders.find(o=>String(o.id)===pop.dataset.active15)
@@ -42,13 +42,8 @@ if(view===1&&pop.open&&pop.dataset.active15){
 }
 if(!view)return
 let list=view===2?orders.filter(o=>o.s<6||o.s===9).sort((a,b)=>a.start-b.start):orders
-desk.innerHTML='<h2>'+(view===2?'คิวครัว • เรียงตามเวลาเริ่มปรุง':'ออเดอร์ของฉัน')+'</h2><p>' + (view===2?'อัปเดตคิวทุก 10 วินาที':(me?esc(displayName()):'ผู้สั่งบนเครื่องนี้')+' · ประวัติ '+orders.length+' ออเดอร์') + '</p><div class="board">'+(list.map(card).join('')||'ยังไม่มีรายการ')+'</div>';tick()}
-function tick(){
-for(let o of orders){
-let due=el('due'+o.id)
-if(due&&o.s===3&&o.start<=Date.now()){due.className='state due';due.textContent='ถึงเวลาเริ่มปรุง • '+clock(o.start)+' น.'}}
-}
-tab(0);setInterval(tick,1000)
+desk.innerHTML='<h2>'+(view===2?'คิวครัว':'ออเดอร์ของฉัน')+'</h2><p>' + (view===2?'อัปเดตคิวทุก 10 วินาที':(me?esc(displayName()):'ผู้สั่งบนเครื่องนี้')+' · ประวัติ '+orders.length+' ออเดอร์') + '</p><div class="board">'+(list.map(card).join('')||'ยังไม่มีรายการ')+'</div>'}
+tab(0)
 
 async function cancel15(id){
  const o=orders.find(x=>x.id===id)
