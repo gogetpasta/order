@@ -25,8 +25,8 @@ if(path==='/line-webhook')return webhook25(req,env,ctx)
 if(path!='/api'){
 let f=path==='/'?'/index.html':path
 if(!Object.hasOwn(assets,f))return new Response('404',{status:404})
-let img=f.endsWith('.jpg')
-return new Response(img?Uint8Array.from(atob(assets[f]),x=>x.charCodeAt(0)):assets[f],{headers:{'Content-Type':img?'image/jpeg':f.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Cache-Control':img?'max-age=86400':'no-store'}})}
+let png=f.endsWith('.png'),img=png||f.endsWith('.jpg')
+return new Response(img?Uint8Array.from(atob(assets[f]),x=>x.charCodeAt(0)):assets[f],{headers:{'Content-Type':png?'image/png':img?'image/jpeg':f.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Cache-Control':img?'max-age=86400':'no-store'}})}
 let json=(v,c)=>Response.json(v,{headers:{'Cache-Control':'no-store',...(c?{'Set-Cookie':c}:{})}}),fail=error=>json({error})
 if(!env.DB)return fail('ยังไม่ได้เชื่อมฐานข้อมูล D1 ชื่อ DB')
 if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('x-pasta')!=='1')return new Response('403',{status:403})
