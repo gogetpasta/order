@@ -51,7 +51,7 @@ assert.ok((await post('owner','unlockSettings',{password})).grant)
 // The same parser is used in the storefront and Worker order validation.
 const parserSource=fs.readFileSync('web/index.html','utf8').split('\n').find(v=>v.startsWith('let data='))+'\n'+fs.readFileSync('web/sync.js','utf8').split('function paint')[0]
 const menu=vm.runInNewContext(parserSource+'\n({parse,headers,sample})')
-assert.ok(menu.headers.includes('RollNumber'))
+assert.ok(!menu.headers.includes('RollNumber'))
 assert.ok(!menu.headers.includes('SortOrder'))
 const csv=lines=>lines.map(r=>r.join(',')).join('\n')
 const names=raw=>Array.from(menu.parse(raw),r=>r[0])
@@ -64,11 +64,23 @@ assert.deepEqual(names(csv([head,
  ['invalid','Not numeric',100,'','TRUE','M005','bad'],
  ['0','Zero',100,'','TRUE','M006','999'],
  ['1','Hidden',100,'','FALSE','M007','0']
-])),['Zero','Two','Two again','Ten','Blank','Not numeric'])
+])),['Ten','Two','Blank','Two again','Not numeric','Zero'])
 assert.deepEqual(names(csv([
  ['NameTH','Price','ImageURL','Available','SortOrder'],
  ['First',100,'','TRUE','99'],
  ['Second',100,'','TRUE','1']
 ])),['First','Second'])
-assert.equal(menu.parse(menu.sample).length,5)
+assert.deepEqual(names(csv([
+ ['NameTH','Price','ImageURL','Available','SoldOut','SpicyLevel','Recommended'],
+ ['Third',100,'','TRUE','TRUE','FALSE','TRUE'],
+ ['First',100,'','FALSE','FALSE','FALSE','FALSE'],
+ ['', '', '', '', '', '', ''],
+ ['Second',100,'','TRUE','FALSE','TRUE','FALSE']
+])),['Third','Second'])
+const example=menu.parse(menu.sample)
+assert.equal(menu.headers.length,16)
+assert.equal(example.length,5)
+assert.equal(example[0][6].rec,true)
+assert.equal(example[2][4].at(-1).label,'ระดับความเผ็ด')
+assert.equal(example[4][6].out,false)
 console.log('PASS')
