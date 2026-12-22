@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import vm from 'node:vm'
 import app from './dist/_worker.js'
 const db=new DatabaseSync(':memory:')
 db.exec(fs.readFileSync('schema.sql','utf8'))
@@ -47,4 +48,27 @@ assert.equal((await post('owner','login',{password,remember:true})).name,'@store
 assert.match(cookieHeaders.owner,/Max-Age=2592000$/)
 assert.ok((await post('owner','saveHours',{hours:{enabled:true,allDay:true}})).error)
 assert.ok((await post('owner','unlockSettings',{password})).grant)
+// The same parser is used in the storefront and Worker order validation.
+const parserSource=fs.readFileSync('web/index.html','utf8').split('\n').find(v=>v.startsWith('let data='))+'\n'+fs.readFileSync('web/sync.js','utf8').split('function paint')[0]
+const menu=vm.runInNewContext(parserSource+'\n({parse,headers,sample})')
+assert.ok(menu.headers.includes('RollNumber'))
+assert.ok(!menu.headers.includes('SortOrder'))
+const csv=lines=>lines.map(r=>r.join(',')).join('\n')
+const names=raw=>Array.from(menu.parse(raw),r=>r[0])
+const head=['RollNumber','NameTH','Price','ImageURL','Available','MenuID','SortOrder']
+assert.deepEqual(names(csv([head,
+ ['10','Ten',100,'','TRUE','M001','1'],
+ ['2','Two',100,'','TRUE','M002','99'],
+ ['','Blank',100,'','TRUE','M003','0'],
+ ['2','Two again',100,'','TRUE','M004','-1'],
+ ['invalid','Not numeric',100,'','TRUE','M005','bad'],
+ ['0','Zero',100,'','TRUE','M006','999'],
+ ['1','Hidden',100,'','FALSE','M007','0']
+])),['Zero','Two','Two again','Ten','Blank','Not numeric'])
+assert.deepEqual(names(csv([
+ ['NameTH','Price','ImageURL','Available','SortOrder'],
+ ['First',100,'','TRUE','99'],
+ ['Second',100,'','TRUE','1']
+])),['First','Second'])
+assert.equal(menu.parse(menu.sample).length,5)
 console.log('PASS')
