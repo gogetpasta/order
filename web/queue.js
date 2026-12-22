@@ -22,7 +22,12 @@ controls+='<button onclick="receipt('+id+')">ดูใบสรุป'+(s===1?' 
 if(s===9)controls+='<p>ส่งสลิปใหม่ทาง LINE โดยไม่ต้องโอนซ้ำ</p>'+btn(2,'ส่งสลิปใหม่แล้ว')
 if(s===8)controls+='<p>หากโอนแล้ว โปรดติดต่อร้านก่อนสั่งใหม่</p>'
 }
-return '<div class="order"><small>'+(k?(o.customer?esc(o.customer)+' • '+o.phone:'สมาชิก')+' · ':'')+dt(o.created)+'</small><div class="line"><h2>#P'+String(id).padStart(3,'0')+'</h2><b>฿'+sum+'</b></div><b>นัดรับ '+new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.</b><div class="state '+(s>=3&&s<=6?'done':'')+'">'+(k&&s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</div>'+(k&&s<6?'<p id="due'+id+'">ควรเริ่ม '+dt(start)+' น.</p>':'')+o.items.map(([n,a,t,m,u])=>k?'<div class="dish19"><b>'+n+' × '+a+'</b>'+(t?'<div class="opts19">'+t+'</div>':'')+(m?'<div class="note19">หมายเหตุ · '+m+'</div>':'')+'</div>':'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'}
+const today=k&&Math.floor((pick+25200000)/86400000)===Math.floor((Date.now()+25200000)/86400000)
+const size='font-size:clamp(26px,2.3vw,34px);font-weight:800;line-height:1.3'
+const contact=k?'<div style="font-size:22px;font-weight:800;line-height:1.35;color:#31233e">'+esc(o.customer||'สมาชิก')+' <span style="white-space:nowrap;color:#674578">'+esc(o.phone||'')+'</span></div>':''
+const when=new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+const pickup=today?'<div style="background:#382343;color:#ffe358;border-radius:13px;padding:10px 12px;margin:6px 0;'+size+'"><div style="font-size:17px">นัดรับวันนี้ · '+when.split(' ').slice(0,2).join(' ')+'</div>'+clock(pick)+' น.</div>':'<b>นัดรับ '+when+' น.</b>'
+return '<div class="order">'+contact+'<small>สั่งเมื่อ '+dt(o.created)+'</small><div class="line"><h2 style="'+(k?size:'')+'">#P'+String(o.dailyNo??id).padStart(3,'0')+'</h2><b>฿'+sum+'</b></div>'+pickup+'<div class="state '+(s>=3&&s<=6?'done':'')+'">'+(k&&s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</div>'+(k&&s<6?'<p id="due'+id+'">ควรเริ่ม '+dt(start)+' น.</p>':'')+o.items.map(([n,a,t,m,u])=>k?'<div class="dish19"><b>'+n+' × '+a+'</b>'+(t?'<div class="opts19">'+t+'</div>':'')+(m?'<div class="note19">หมายเหตุ · '+m+'</div>':'')+'</div>':'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'}
 function draw(){
 if(view===1&&pop.open&&pop.dataset.active15){
  const x=orders.find(o=>String(o.id)===pop.dataset.active15)

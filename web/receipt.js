@@ -13,7 +13,7 @@ el('forget').onclick=()=>{forget();el('buyer').value='';el('phone').value='';el(
 el('checkout').dataset.pick=slot.value
 el('checkout').onsubmit=e=>{e.preventDefault();finish()}
 }
-const code=o=>'#P'+String(o.id).padStart(3,'0')
+const code=o=>'#P'+String(o.dailyNo??o.id).padStart(3,'0')
 function plain(t){let d=document.createElement('textarea');d.innerHTML=t;return d.value}
 style.textContent+=`
 #slip{background:#fbf8f3;color:#382340;font:16px/1.45 Arial,sans-serif;overflow-wrap:anywhere;padding:14px 5% 0;box-sizing:border-box;text-align:left}

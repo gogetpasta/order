@@ -192,7 +192,7 @@ const kitchen=(()=>{
      for(const o of x.history){
        const d=document.createElement('details');d.className='archive'
        const title=document.createElement('summary')
-       title.textContent=[number(o.id),clock(o.created)+' น.',o.customer,money(o.sum),labels[o.s]].join('  ·  ')
+       title.textContent=[number(o.dailyNo??o.id),clock(o.created)+' น.',o.customer,money(o.sum),labels[o.s]].join('  ·  ')
        d.append(title)
        for(const line of [...(o.s===10?['เหตุผล • '+o.cancelReason,'ยกเลิกโดย '+o.cancelBy+' · '+dt(o.cancelAt),'สถานะก่อนยกเลิก • '+labels[o.cancelFrom],'หากมีเงินโอนเข้า ให้ตรวจสอบการคืนเงินแยกต่างหาก']:[]),'นัดรับ '+dt(o.pick),...o.items.map(([n,a,t])=>n+' × '+a+' '+t)]){
          const p=document.createElement('div');p.textContent=line;d.append(p)
@@ -201,7 +201,7 @@ const kitchen=(()=>{
          const button=document.createElement('button')
          button.textContent='ตรวจยอดเงินเข้าและรับออเดอร์ที่หมดเวลา'
          button.onclick=async()=>{
-           if(!confirm(number(o.id)+' · '+money(o.sum)+' · นัดรับ '+dt(o.pick)+'\nยืนยันว่าตรวจเงินเข้าจริง สลิปไม่ซ้ำ และตกลงเวลารับกับลูกค้าแล้ว ต้องการนำกลับเข้าคิวหรือไม่?'))return
+           if(!confirm(number(o.dailyNo??o.id)+' · '+money(o.sum)+' · นัดรับ '+dt(o.pick)+'\nยืนยันว่าตรวจเงินเข้าจริง สลิปไม่ซ้ำ และตกลงเวลารับกับลูกค้าแล้ว ต้องการนำกลับเข้าคิวหรือไม่?'))return
            button.disabled=true
            try{
              const v=version
@@ -296,8 +296,8 @@ const kitchen=(()=>{
    const types=new Set(),messages=[],now=new Map()
    for(const o of orders){
      const key=o.s+'/'+o.sent
-     if(!initial&&!previous.has(o.id)&&[0,1].includes(o.s)){types.add(0);messages.push('ออเดอร์ใหม่ '+number(o.id))}
-     if(o.s===2&&previous.get(o.id)!==key){types.add(1);messages.push('รอตรวจสลิป '+number(o.id))}
+     if(!initial&&!previous.has(o.id)&&[0,1].includes(o.s)){types.add(0);messages.push('ออเดอร์ใหม่ '+number(o.dailyNo??o.id))}
+     if(o.s===2&&previous.get(o.id)!==key){types.add(1);messages.push('รอตรวจสลิป '+number(o.dailyNo??o.id))}
      now.set(o.id,key)
    }
    previous=now
@@ -310,7 +310,7 @@ const kitchen=(()=>{
    const hit=orders.filter(o=>o.s===3&&o.start<=Date.now()&&!due.has(o.id))
    if(hit.length){
      hit.forEach(o=>due.add(o.id));play([2])
-     el('event12').textContent='ถึงเวลาเริ่มปรุง '+hit.map(o=>number(o.id)).join(', ')
+     el('event12').textContent='ถึงเวลาเริ่มปรุง '+hit.map(o=>number(o.dailyNo??o.id)).join(', ')
    }
  }
  setInterval(()=>{if(view===2){paymentReminder();checkDue();if(follow&&page>0&&page<3&&day.value!==today())report()}},1000)
