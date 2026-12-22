@@ -5,29 +5,40 @@ function tab(v){
 view=v;document.querySelector('main').hidden=!!v;desk.hidden=!v;el('bag').hidden=!!v
 document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',v===i))
 visibility();draw();scrollTo(0,0)}
+// Thai calendar date, independent of the browser's configured time zone.
+const thaiDay=t=>new Date(t+25200000).toISOString().slice(0,10)
 function card(o){
-let {s,id,start,pick,sum}=o,k=view===2,btn=(v,t,alt=false)=>'<button class="'+(alt?'soft':'')+'" onclick="act('+id+','+v+')">'+t+'</button>'
-let controls=''
-if(k){
-if(s===0)controls=btn(1,'ยืนยันเวลารับและขอชำระเงิน')+btn(7,'ปฏิเสธ',true)
-if([1,2,9].includes(s))controls='<div class="proof">'+(s===2?'ลูกค้าแจ้งโอน '+clock(o.sent)+' น.':'ตรวจสลิปใน LINE ได้ทันที')+'<br>ตรวจเงินเข้าบัญชี ฿'+sum+' • '+code(o)+'</div><label><input type="checkbox" id="ok'+id+'"> ตรวจเงินเข้า ยอดเงิน และสลิปซ้ำแล้ว</label>'+btn(3,'ยืนยันเงินเข้าและรับออเดอร์')+(s===2?btn(9,'ขอหลักฐานใหม่',true):'')
-if(s===3)controls=btn(4,'เริ่มปรุงอาหาร')
-if(s===4)controls=btn(5,'อาหารพร้อมรับ')
-if(s===5)controls=btn(6,'ส่งมอบแล้ว')
-if([0,1,2,3,4,5,9].includes(s))controls+='<button class="soft" style="background:#fff2ef;color:#982c24;margin-top:12px" onclick="cancel15('+id+')">ยกเลิกออเดอร์</button>'
-}else{
-if(s===0)controls='<p>ยังไม่ต้องชำระเงิน รอพนักงานยืนยันเวลารับ</p>'
-if(s===2)controls='<p>แจ้งโอนแล้ว รอร้านตรวจสอบ กรุณาอย่าโอนซ้ำ</p>'
-controls+='<button onclick="receipt('+id+')">ดูใบสรุป'+(s===1?' / ชำระเงิน':'')+'</button>'
-if(s===9)controls+='<p>ส่งสลิปใหม่ทาง LINE โดยไม่ต้องโอนซ้ำ</p>'+btn(2,'ส่งสลิปใหม่แล้ว')
-if(s===8)controls+='<p>หากโอนแล้ว โปรดติดต่อร้านก่อนสั่งใหม่</p>'
+ const {s,id,pick,sum}=o,k=view===2
+ const btn=(v,t,alt=false)=>'<button class="'+(alt?'soft':'')+'" onclick="act('+id+','+v+')">'+t+'</button>'
+ let controls=''
+ if(k){
+  if(s===0)controls=btn(1,'ยืนยันเวลารับและขอชำระเงิน')+btn(7,'ปฏิเสธ',true)
+  if([1,2,9].includes(s))controls='<div class="proof">'+(s===2?'ลูกค้าแจ้งโอน '+clock(o.sent)+' น.':'ตรวจสลิปใน LINE ได้ทันที')+'<br>ตรวจเงินเข้าบัญชี ฿'+sum+' • '+code(o)+'</div><label><input type="checkbox" id="ok'+id+'"> ตรวจเงินเข้า ยอดเงิน และสลิปซ้ำแล้ว</label>'+btn(3,'ยืนยันเงินเข้าและรับออเดอร์')+(s===2?btn(9,'ขอหลักฐานใหม่',true):'')
+  if(s===3)controls=btn(4,'เริ่มปรุงอาหาร')
+  if(s===4)controls=btn(5,'อาหารพร้อมรับ')
+  if(s===5)controls=btn(6,'ส่งมอบแล้ว')
+  const cancel=[0,1,2,3,4,5,9].includes(s)?'<button class="cancelCompact" onclick="cancel15('+id+')">ยกเลิกออเดอร์</button>':''
+  const now=Date.now(),today=thaiDay(pick)===thaiDay(now),tomorrow=thaiDay(pick)===thaiDay(now+86400000)
+  const date=new Date(pick).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short'})
+  const pickupLabel=(today?'นัดรับวันนี้':tomorrow?'นัดรับพรุ่งนี้':'นัดรับ')+' · '+date
+  // The saved catalog and note values are already HTML-escaped. Decode then escape once.
+  const itemText=v=>esc(plain(String(v??'')))
+  const dishes=o.items.map(([n,a,t,m])=>{
+    const opts=plain(String(t??'')).trim().split(' · ').filter(v=>v&&v.trim()!=='-').join(' · ')
+    return '<div class="compactDish"><b>■ '+n+' × '+itemText(a)+'</b>'+(opts?'<div class="compactOpts">'+esc(opts)+'</div>':'')+(m?'<div class="compactNote">หมายเหตุ · '+itemText(m)+'</div>':'')+'</div>'
+  }).join('')
+  return '<div class="order compactOrder"><div class="compactHead"><h2>'+code(o)+'</h2><span class="compactStatus '+(s>=3&&s<=6?'compactDone':'')+'">● '+(s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</span></div>'+
+   '<div class="compactPickupRow"><div class="compactPickup '+(today?'pickupToday':'')+'"><div>'+pickupLabel+'</div><b class="compactPickupTime">'+clock(pick)+' น.</b></div><div class="compactCustomer"><b>'+esc(o.customer||'สมาชิก')+'</b><small>฿'+sum+'</small></div></div>'+
+   '<div class="compactItems">'+dishes+'</div><div class="compactControls">'+controls+'</div><div class="compactFooter"><details class="compactDetails" data-order="'+id+'"><summary>รายละเอียดออเดอร์</summary><div>โทร. '+esc(o.phone||'')+'<br>สั่งเมื่อ '+dt(o.created)+'</div></details>'+cancel+'</div></div>'
+ }
+ if(s===0)controls='<p>ยังไม่ต้องชำระเงิน รอพนักงานยืนยันเวลารับ</p>'
+ if(s===2)controls='<p>แจ้งโอนแล้ว รอร้านตรวจสอบ กรุณาอย่าโอนซ้ำ</p>'
+ controls+='<button onclick="receipt('+id+')">ดูใบสรุป'+(s===1?' / ชำระเงิน':'')+'</button>'
+ if(s===9)controls+='<p>ส่งสลิปใหม่ทาง LINE โดยไม่ต้องโอนซ้ำ</p>'+btn(2,'ส่งสลิปใหม่แล้ว')
+ if(s===8)controls+='<p>หากโอนแล้ว โปรดติดต่อร้านก่อนสั่งใหม่</p>'
+ const when=new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+ return '<div class="order"><small>สั่งเมื่อ '+dt(o.created)+'</small><div class="line"><h2>'+code(o)+'</h2><b>฿'+sum+'</b></div><b>นัดรับ '+when+' น.</b><div class="state '+(s>=3&&s<=6?'done':'')+'">'+labels[s]+'</div>'+o.items.map(([n,a,t,m])=>'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'
 }
-const today=k&&Math.floor((pick+25200000)/86400000)===Math.floor((Date.now()+25200000)/86400000)
-const size='font-size:clamp(26px,2.3vw,34px);font-weight:800;line-height:1.3'
-const contact=k?'<div style="font-size:22px;font-weight:800;line-height:1.35;color:#31233e">'+esc(o.customer||'สมาชิก')+' <span style="white-space:nowrap;color:#674578">'+esc(o.phone||'')+'</span></div>':''
-const when=new Date(pick).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-const pickup=today?'<div style="background:#382343;color:#ffe358;border-radius:13px;padding:10px 12px;margin:6px 0;'+size+'"><div style="font-size:17px">นัดรับวันนี้ · '+when.split(' ').slice(0,2).join(' ')+'</div>'+clock(pick)+' น.</div>':'<b>นัดรับ '+when+' น.</b>'
-return '<div class="order"'+(k?' style="border:3px solid #674578"':'')+'>'+contact+'<small>สั่งเมื่อ '+dt(o.created)+'</small><div class="line"><h2 style="'+(k?size:'')+'">#P'+String(o.dailyNo??id).padStart(3,'0')+'</h2><b>฿'+sum+'</b></div>'+pickup+'<div class="state '+(s>=3&&s<=6?'done':'')+'">'+(k&&s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</div>'+o.items.map(([n,a,t,m,u])=>k?'<div class="dish19"><b>■ '+n+' × '+a+'</b>'+(t?'<div class="opts19">'+t+'</div>':'')+(m?'<div class="note19">หมายเหตุ · '+m+'</div>':'')+'</div>':'<div class="item"><b>'+n+' × '+a+'</b><br><small>'+t+(m?' • '+m:'')+'</small></div>').join('')+controls+'</div>'}
 function draw(){
 if(view===1&&pop.open&&pop.dataset.active15){
  const x=orders.find(o=>String(o.id)===pop.dataset.active15)
@@ -42,7 +53,11 @@ if(view===1&&pop.open&&pop.dataset.active15){
 }
 if(!view)return
 let list=view===2?orders.filter(o=>o.s<6||o.s===9).sort((a,b)=>a.start-b.start):orders
-desk.innerHTML='<h2>'+(view===2?'คิวครัว':'ออเดอร์ของฉัน')+'</h2><p>' + (view===2?'อัปเดตคิวทุก 10 วินาที':(me?esc(displayName()):'ผู้สั่งบนเครื่องนี้')+' · ประวัติ '+orders.length+' ออเดอร์') + '</p><div class="board">'+(list.map(card).join('')||'ยังไม่มีรายการ')+'</div>'}
+const expanded=new Set([...desk.querySelectorAll('.compactDetails[open]')].map(d=>d.dataset.order))
+if(view===2)desk.dataset.day=thaiDay(Date.now())
+desk.innerHTML='<h2>'+(view===2?'คิวครัว':'ออเดอร์ของฉัน')+'</h2>'+(view===2?'':'<p>'+(me?esc(displayName()):'ผู้สั่งบนเครื่องนี้')+' · ประวัติ '+orders.length+' ออเดอร์</p>')+'<div class="board'+(view===2?' compactBoard':'')+'">'+(list.map(card).join('')||'ยังไม่มีรายการ')+'</div>'
+for(const d of desk.querySelectorAll('.compactDetails'))d.open=expanded.has(d.dataset.order)
+}
 tab(0)
 
 async function cancel15(id){

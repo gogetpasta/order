@@ -15,18 +15,29 @@ try{let x=await api('info');shopHours=x.hours;times();me=x.me;profile=x.profile;
 catch(e){el('notice').textContent='เชื่อมต่อไม่ได้ กรุณาโหลดหน้าใหม่';el('menu').replaceChildren()}}
 function account(){if(!me)return chooseLogin()
 show('สมาชิก '+esc(displayName()),'<p>สมัครเมื่อ '+dt(me.joined)+'<br>เข้าสู่ระบบล่าสุด '+dt(me.lastlogin)+'<br>เข้าสู่ระบบ '+me.visits+' ครั้ง</p><button class="wide" onclick="pop.close();historyPage()">ประวัติการสั่งอาหาร</button><button class="wide soft" onclick="editProfile()">ชื่อและเบอร์ติดต่อ</button><button class="wide soft" onclick="leave(false)">ออกจากระบบ</button>')}
-async function gear(){try{let x=await api('info',{staff:true});auth(true,x.setup)}catch(e){alert(e.message)}}
+async function gear(){
+const button=el('gear')
+if(button.disabled)return
+button.disabled=true
+kitchen.prepareSound()
+try{
+ let x=await api('info',{staff:true})
+ if(x.me){await staffTools();await refresh(2)}
+ else auth(true,x.setup)
+}catch(e){alert(e.message)}finally{button.disabled=false}
+}
 function auth(staff,reg,after='history'){
 let title=staff?(reg?'ตั้งรหัสร้านครั้งแรก':'เข้าสู่โหมดร้านค้า'):(reg?'สมัครสมาชิก':'เข้าสู่ระบบ')
 show(title,'<form id="authForm">'+(staff?'<p>'+(reg?'เจ้าของร้านตั้งรหัสก่อนเปิดให้ผู้อื่นใช้งาน':'ยืนยันรหัสเพื่อจัดการคิวและเมนู')+'</p>':'<label>ชื่อผู้ใช้<input name="user" required minlength="3" maxlength="32" autocomplete="username" placeholder="ชื่อเล่นอย่างน้อย 3 ตัวอักษร"></label>')+'<label>รหัสผ่าน<input name="pass" required type="password" autocomplete="'+(reg?'new':'current')+'-password" minlength="8" maxlength="100" placeholder="อย่างน้อย 8 ตัวอักษร"></label>'+(reg?'<label>ยืนยันรหัสผ่าน<input name="again" required type="password" autocomplete="new-password"></label><small>ใช้รหัสเฉพาะสำหรับเว็บทดลองนี้ ยังไม่มีระบบกู้รหัสผ่าน</small>':'')+'<p id="err" role="alert"></p><button class="wide">'+title+'</button></form>'+(staff?'':'<button class="wide soft" id="swap">'+(reg?'มีบัญชีแล้ว เข้าสู่ระบบ':'ยังไม่มีบัญชี สมัครสมาชิก')+'</button>'))
 if(staff&&reg)el('authForm').insertAdjacentHTML('afterbegin','<label>OWNER_SETUP_KEY<input name="setupKey" type="password" required autocomplete="off"></label>')
+if(staff&&!reg)el('err').insertAdjacentHTML('beforebegin','<label class="rememberStaff"><input type="checkbox" name="remember"><span>Remember Me<small>จดจำการเข้าสู่ระบบ 30 วันบนเครื่องที่ไว้ใจได้</small></span></label>');
 if(staff&&!reg)el('authForm').insertAdjacentHTML('afterbegin','<label>บัญชีพนักงาน<input name="user" autocomplete="username" placeholder="เจ้าของร้านเว้นว่างได้"></label>');if(!staff)el('swap').onclick=()=>auth(false,!reg,after)
 el('authForm').onsubmit=async e=>{
 e.preventDefault();let f=e.target,fd=new FormData(f),password=fd.get('pass'),msg=el('err')
 if(reg&&password!==fd.get('again')){msg.textContent='รหัสผ่านทั้งสองช่องไม่ตรงกัน';return}
 f.querySelector('button').disabled=true
 if(staff)kitchen.prepareSound()
-try{await api(reg?'register':'login',{staff,setupKey:fd.get('setupKey'),name:fd.get('user'),password});pop.close()
+try{await api(reg?'register':'login',{staff,setupKey:fd.get('setupKey'),name:fd.get('user'),password,remember:staff&&!reg&&fd.has('remember')});f.elements.pass.value='';pop.close()
 if(staff){await staffTools();await refresh(2)}
 else{let info=await api('info');me=info.me;profile=info.profile;home();if(after==='checkout')check();else historyPage()}}
 catch(e){if(pop.open)msg.textContent=e.message;else alert(e.message)}
@@ -37,7 +48,7 @@ async function refresh(v,auto=false){
 let ver=version
 try{let x=await api('list',{staff:v===2});if(ver!==version)return
 if(auto&&v===2){kitchen.ok()}
-if(auto&&JSON.stringify(x.orders)===JSON.stringify(orders))return
+if(auto&&JSON.stringify(x.orders)===JSON.stringify(orders)){if(v===2&&desk.dataset.day!==thaiDay(Date.now()))draw();return}
 orders=x.orders
 if(auto){draw();if(v===2){kitchen.update();kitchen.reportIfOpen()}return}
 version++;tab(v);el('tools').hidden=v!==2;el('customerNav').hidden=v===2;el('account').hidden=v===2;el('gear').hidden=v===2;if(v===2)kitchen.update(true)}

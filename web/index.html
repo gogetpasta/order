@@ -22,9 +22,42 @@ nav,#desk{width:min(1100px,92%);margin:18px auto}nav{display:flex;gap:4px}nav bu
 .dish19 b{display:block;font-size:clamp(23px,2vw,28px)}
 .dish19 .opts19{font-size:21px;font-weight:700;color:#5c3671;margin-top:5px}
 .dish19 .note19{font-size:20px;font-weight:700;background:#fff0cd;color:#812e0d;margin-top:6px;padding:8px;border-radius:8px}
+
+/* Compact kitchen layout (staff view only) */
+#authForm .rememberStaff{display:flex;align-items:flex-start;gap:9px;font-size:15px;font-weight:700;margin:4px 0 12px}
+#authForm .rememberStaff input{width:18px;height:18px;margin:2px 0 0;accent-color:#674578;flex:none}
+#authForm .rememberStaff small{display:block;font-size:13px;font-weight:400;margin-top:3px}
+.staffExit{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#desk .compactOrder{padding:15px 16px;border:1.5px solid #876b98;border-radius:16px;color:#31233e;background:#fff;font-weight:normal}
+#desk .compactBoard{gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+#desk .compactHead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+#desk .compactHead h2{font-size:25px;margin:0;line-height:1.25}
+.compactStatus{font-size:13px;font-weight:700;color:#956017;text-align:right;max-width:62%;line-height:1.4}
+.compactStatus.compactDone{color:#287551}
+.compactPickupRow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0 10px}
+.compactPickup{font-size:14px;font-weight:700;color:#716a78;flex:none}
+.compactPickupTime{font-size:clamp(27px,3vw,34px);line-height:1.25;font-weight:800;display:block;font-variant-numeric:tabular-nums}
+.compactPickup.pickupToday{color:#175cd3}
+.compactCustomer{text-align:right;font-size:16px;min-width:0;overflow-wrap:anywhere}
+.compactCustomer small{display:block;margin-top:3px;font-size:15px}
+.compactItems{border-top:1px solid #e5e1ea;padding-top:7px}
+.compactDish{padding:5px 0;line-height:1.45}
+.compactDish b{font-size:clamp(18px,1.7vw,22px)}
+.compactOpts{padding-left:18px;color:#674578;font-weight:700;font-size:16px}
+.compactNote{background:#fff3d6;color:#92400e;padding:6px 9px;border-radius:7px;font-size:16px;font-weight:700;margin:4px 0;white-space:pre-wrap}
+#desk .compactControls button{margin-top:8px;border-radius:10px;padding:11px 10px}
+#desk .compactControls .proof{background:#f7f5fa;padding:9px 10px;margin-top:8px;font-size:14px;line-height:1.5}
+#desk .compactControls label{font-size:14px;margin:8px 0 0;font-weight:600;line-height:1.5}
+#desk .compactControls input[type=checkbox]{accent-color:#674578;margin:0 5px 0 0}
+#desk .compactFooter{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-top:6px}
+#desk .compactDetails{min-width:0;flex:1;font-size:13px;color:#665e72}
+#desk .compactDetails summary{padding:9px 0;font-size:13px;font-weight:500}
+#desk .compactDetails div{line-height:1.6}
+#desk .compactFooter .cancelCompact{background:transparent;color:#982c24;font-size:13px;padding:9px 0;width:auto;margin:0;flex:none}
+@media(max-width:370px){.compactPickupRow{gap:7px}.compactPickupTime{font-size:26px}.compactCustomer{font-size:15px}}
 </style>
 <header><strong>GO GET<br><em>PASTA!</em></strong><div class="line"><button class="soft" id="account" onclick="account()">เข้าสู่ระบบ</button><button id="bag" onclick="cart.scrollIntoView({behavior:'smooth'})"></button><button class="soft" id="gear" aria-label="โหมดร้านค้า" onclick="gear()">⚙︎</button></div></header>
-<nav id="customerNav"><button onclick="home()">เมนู</button><button onclick="historyPage()">ออเดอร์ของฉัน</button></nav><div id="tools" hidden><div class="line"><b>โหมดร้านค้า</b><button onclick="leave(true)">ออกจากโหมดร้านค้า</button></div><div id="lineTools"></div><details id="settings"><summary>จัดการเมนูจาก Google Sheets</summary>
+<nav id="customerNav"><button onclick="home()">เมนู</button><button onclick="historyPage()">ออเดอร์ของฉัน</button></nav><div id="tools" hidden><div class="line"><b>โหมดร้านค้า</b><div class="staffExit"><button class="soft" onclick="home()">กลับหน้าเมนู</button><button class="soft" onclick="leave(true)">ออกจากระบบ</button></div></div><div id="lineTools"></div><details id="settings"><summary>จัดการเมนูจาก Google Sheets</summary>
 <button onclick="copyText(sample)">คัดลอกตารางตัวอย่าง</button><button onclick="storeMenu(true)">บันทึกเมนูตัวอย่าง</button>
 <p>สำหรับชีตเดิม เพิ่มหัวคอลัมน์ที่ K1 โดยกด <button type="button" onclick="copyText(headers.slice(10).join('\t'))">คัดลอก 7 คอลัมน์ใหม่</button> กำหนด MenuID ไม่ซ้ำกัน เรียง SortOrder จากน้อยไปมาก ใช้ TRUE เพื่อเปิด Recommended, SpicyLevel หรือ SoldOut</p><p>สำหรับชีตใหม่ วางที่ A1 ในแท็บเมนู แก้ราคาเป็นจำนวนเต็มบาท ใส่ลิงก์รูป HTTPS โดยตรง หรือเว้นว่าง ใช้ FALSE เพื่อซ่อนเมนู ตัวเลือกคั่นด้วย | และใส่ราคาเพิ่ม เช่น ชีส+20 ใส่เวลาปรุงใน PrepMin (นาที) หากเว้นว่างใช้ 15 นาที</p>
 <p>เผยแพร่เฉพาะแท็บเมนูเป็น CSV ข้อมูลทุกแถวในแท็บนี้จะเป็นสาธารณะ รวมถึงเมนูที่ซ่อนไว้</p>

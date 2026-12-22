@@ -131,7 +131,8 @@ else{
 if(!user||h!==user.hash){await run('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(name) DO UPDATE SET count=CASE WHEN untiltime<? THEN 1 ELSE count+1 END,untiltime=excluded.untiltime',name,now+300000,now);return fail('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง')}
 await run('UPDATE users SET visits=visits+1,lastlogin=? WHERE name=?',now,name)}
 await run('DELETE FROM attempts WHERE name=?',name)
-let t=crypto.randomUUID(),ttl=staff?1800:604800
+// Remember staff login only when explicitly requested. Keep customer and setup lifetimes unchanged.
+let t=crypto.randomUUID(),ttl=staff?(op==='login'&&JSON.parse(raw).remember===true?30*86400:1800):604800
 await run('DELETE FROM sessions WHERE expires<? OR token=?',now,token)
 await run('INSERT INTO sessions VALUES(?,?,?)',t,name,now+ttl*1000)
 await record(name,op);return json({name},session(t,ttl))}
