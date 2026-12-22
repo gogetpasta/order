@@ -37,7 +37,7 @@ function ticket(o){
  const detail=v=>v?'<div class="detail21">'+safe(plain(v))+'</div>':''
  return '<div class="id21">'+safe(code(o))+'</div><div class="brand21">GO GET PASTA!</div>'+
  '<div class="block21">'+row(o.customer||'สมาชิก',o.phone)+'<b>นัดรับ '+safe(dt(o.pick))+' น.</b><div class="small21">สั่งเมื่อ '+safe(dt(o.created))+' น.</div></div>'+
- o.items.map(([n,a,t,m,u])=>'<div class="block21">'+row(n+' × '+plain(a),money(n*u))+detail(t)+detail(m?'หมายเหตุ · '+m:'')+'</div>').join('')+
+ o.items.map(([n,a,t,m,u])=>'<div class="block21">'+row('■ '+n+' × '+plain(a),money(n*u))+detail(t)+detail(m?'หมายเหตุ · '+m:'')+'</div>').join('')+
  '<div class="block21">'+row('ยอดรวม',money(o.sum),'sum21')+'</div><div class="small21 foot21">ใบสรุปรายการ • ไม่ใช่หลักฐานการชำระเงิน</div>'
 }
 const chat14='<a class="chat14" href="https://lin.ee/tMdtSod" target="_blank" rel="noopener">เปิด LINE ร้าน</a>'
