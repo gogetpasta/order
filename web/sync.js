@@ -1,5 +1,5 @@
-const headers=['NameTH','NameEN','Price','ImageURL','Available','Pasta','Sauce','Protein','Topping','PrepMin','MenuID','Category','Description','Recommended','SortOrder','SpicyLevel','SoldOut']
-const sample=[headers,...data.map(([a,b,p],i)=>[a,b,p,'','TRUE',i===3?'เพนเน|สปาเกตตี':'สปาเกตตี|เพนเน','','','ไม่เพิ่ม|ชีส+20',15,'M00'+(i+1),'พาสต้า',['เบคอนและพริกไทยดำ','ซอสเนื้อและมะเขือเทศ','กุ้ง กระเทียม และพริกแห้ง','ครีมเห็ดหอมทรัฟเฟิล'][i],i===0,(i+1)*10,i===2,false]),['จัดพาสต้าของคุณ','Build your own',99,'','TRUE','สปาเกตตี|เพนเน','มะเขือเทศ|ครีม+10','ไม่เพิ่ม|เบคอน+30|กุ้ง+50','ไม่เพิ่ม|ชีส+20',15,'M005','เลือกเอง','เลือกเส้น ซอส และเครื่องได้ตามชอบ',false,50,true,false]].map(r=>r.join('\t')).join('\n')
+const headers=['NameTH','NameEN','Price','ImageURL','Available','Pasta','Sauce','Protein','Topping','PrepMin','MenuID','Category','Description','Recommended','RollNumber','SpicyLevel','SoldOut']
+const sample=[headers,...data.map(([a,b,p],i)=>[a,b,p,'','TRUE',i===3?'เพนเน|สปาเกตตี':'สปาเกตตี|เพนเน','','','ไม่เพิ่ม|ชีส+20',15,'M00'+(i+1),'พาสต้า',['เบคอนและพริกไทยดำ','ซอสเนื้อและมะเขือเทศ','กุ้ง กระเทียม และพริกแห้ง','ครีมเห็ดหอมทรัฟเฟิล'][i],i===0,i+1,i===2,false]),['จัดพาสต้าของคุณ','Build your own',99,'','TRUE','สปาเกตตี|เพนเน','มะเขือเทศ|ครีม+10','ไม่เพิ่ม|เบคอน+30|กุ้ง+50','ไม่เพิ่ม|ชีส+20',15,'M005','เลือกเอง','เลือกเส้น ซอส และเครื่องได้ตามชอบ',false,5,true,false]].map(r=>r.join('\t')).join('\n')
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 function parse(raw){
 let sep=raw.split('\n')[0].includes('\t')?'\t':',',lines=[],row=[],s='',q=false
@@ -11,13 +11,13 @@ let keys=lines.shift()||[]
 if(q||!['NameTH','Price','ImageURL','Available'].every(k=>keys.includes(k)))throw Error('ตรวจหัวตารางให้ตรงกับตัวอย่าง')
 let ids=new Set();return lines.map((r,i)=>{
 let [a,b,p,url,on,...opts]=headers.map(k=>r[keys.indexOf(k)]||'')
-let [id,cat,desc,rec,rank,hot,out]=opts.splice(5)
+let [id,cat,desc,rec,roll,hot,out]=opts.splice(5)
 if(id&&ids.has(id))throw Error('MenuID ซ้ำ แถว '+(i+2))
 if(id)ids.add(id)
 if(/^(false|0)$/i.test(on))return null
 function flag(v,key){if(!/^(true|false|0|1|)$/i.test(v))throw Error(key+' ใช้ TRUE หรือ FALSE แถว '+(i+2));return /^(true|1)$/i.test(v)}
-if(rank&&!Number.isFinite(Number(rank)))throw Error('SortOrder ต้องเป็นตัวเลข แถว '+(i+2))
-let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:esc(desc),rec:flag(rec,'Recommended'),rank:rank?Number(rank):Infinity,out:flag(out,'SoldOut')}
+// Blank or non-numeric RollNumber goes last, in original sheet order.
+let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:esc(desc),rec:flag(rec,'Recommended'),rank:roll&&Number.isFinite(Number(roll))?Number(roll):Infinity,out:flag(out,'SoldOut')}
 if(!a||!/^\d{1,6}$/.test(p)||! /^(true|1)$/i.test(on)||url&&!/^https:\/\/[^\s]+$/i.test(url))throw Error('ตรวจชื่อ ราคาเต็มบาท ลิงก์รูป และ TRUE/FALSE แถว '+(i+2))
 let prep=opts.pop()||"15";if(!/^[1-9]\d?$/.test(prep))throw Error("PrepMin ต้องเป็น 1–99 นาที");let groups=opts.map((v,j)=>v?{label:['เส้น','ซอส','โปรตีน','ท็อปปิ้ง'][j],values:v.split('|').map(x=>{let m=x.trim().match(/^([^+]+?)(?:\+(\d{1,5}))?$/);if(!m)throw Error('ตรวจตัวเลือกแถว '+(i+2));return [esc(m[1]),Number(m[2]||0)]})}:null).filter(Boolean)
 if(flag(hot,'SpicyLevel'))groups.push({label:'ระดับความเผ็ด',values:['เผ็ดปกติ','ไม่เผ็ด','เผ็ดน้อย','เผ็ดมาก'].map(x=>[x,0])})
