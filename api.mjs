@@ -163,7 +163,7 @@ if(op==='report'||op==='salesPdf'){
   if(!Number.isFinite(from))return fail('ตรวจสอบวันที่')
   if(op==='salesPdf'){
     if(!owner)return fail('เฉพาะเจ้าของร้านเท่านั้น')
-    const data=await sql(`SELECT id,created,json_extract(payload,'$.sum') AS amount,json_extract(payload,'$.pick') AS pick,
+    const data=await sql(`SELECT coalesce(json_extract(payload,'$.dailyNo'),id) AS id,created,json_extract(payload,'$.sum') AS amount,json_extract(payload,'$.pick') AS pick,
       (SELECT sum(json_extract(value,'$[0]')) FROM json_each(orders.payload,'$.items')) AS units
       FROM orders WHERE s=6 AND created>=? AND created<? ORDER BY created,id`,from,until).all()
     const cancelled=await one('SELECT count(*) AS n FROM orders WHERE s=10 AND created>=? AND created<?',from,until)
@@ -179,7 +179,7 @@ if(op==='report'||op==='salesPdf'){
     AND s IN (6,7,8,10) ORDER BY id DESC LIMIT 21`,from,until,before).all()
   const history=rows.results.slice(0,20).map(r=>{
     const {sum,pick,items,customer,cancelBy,cancelAt,cancelReason,cancelFrom}=JSON.parse(r.payload)
-    return {cancelBy,cancelAt,cancelReason,cancelFrom,id:r.id,created:r.created,s:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
+    return {dailyNo:JSON.parse(r.payload).dailyNo,cancelBy,cancelAt,cancelReason,cancelFrom,id:r.id,created:r.created,s:r.s,sum,pick,customer,items:items.map(([n,a,t])=>[n,a,t])}
   })
   return json({history,more:rows.results.length>20})
 }
@@ -207,8 +207,12 @@ if(!hours.enabled)return fail('ขณะนี้ร้านปิดรับ�
 if(pick<stamp+300000||![stamp,stamp-60000].some(t=>pickup19(hours,t,prep).includes(pick)))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
 start=Math.max(stamp,start)
 if(sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')
-const added=await one('INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce) VALUES(?,?,1,?,?,?) RETURNING id',me.name,now,null,JSON.stringify({customer,phone,pick,start,items,sum}),key)
-if(added)notify25(env,ctx,added.id,pick,items,sum,customer,phone)}
+const midnight=Math.floor((now+25200000)/86400000)*86400000-25200000
+// Allocate and save the daily number in one SQLite write, including cancelled orders.
+const added=await one(`INSERT OR IGNORE INTO orders(name,created,s,deadline,payload,nonce)
+ VALUES(?,?,1,NULL,json_set(?,'$.dailyNo',(SELECT coalesce(max(coalesce(json_extract(payload,'$.dailyNo'),id)),0)+1 FROM orders WHERE created>=? AND created<?)),?)
+ RETURNING json_extract(payload,'$.dailyNo') AS dailyNo`,me.name,now,JSON.stringify({customer,phone,pick,start,items,sum}),midnight,midnight+86400000,key)
+if(added)notify25(env,ctx,added.dailyNo,pick,items,sum,customer,phone)}
 createdId=(await one('SELECT id FROM orders WHERE nonce=?',key)).id}
 if(op==='act'){
 let o=await one('SELECT * FROM orders WHERE id=?',id)
@@ -326,12 +330,12 @@ function notify25(env,ctx,id,pick,items,sum,customer,phone){
  const day=delta===0?'วันนี้ ':delta===1?'พรุ่งนี้ ':''
  const date=new Date(pick)
  const time=date.toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short'})+' '+date.toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
- const dishes=items.slice(0,12).map(([n,a,t])=>'■ '+n+' × '+a.slice(0,90)+(t?' · '+t.slice(0,90):'')).join('\n')
- const text=`${delta===0?"🔥":""}💚 NEW ORDER!  #P${String(id).padStart(3,'0')}
+ const header=`${delta===0?"🔥":""}💚 NEW ORDER!  #P${String(id).padStart(3,'0')}
 คุณ ${customer.trim().replace(/\s+/g,' ')} (โทร: ${phone})
 นัดรับ ${day}${time} น.
 
-${dishes}${items.length>12?'\nดูรายการที่เหลือในคิวครัว':''}
+`
+ const footer=`
 
 ยอดรวม ฿${sum}
 
@@ -340,5 +344,18 @@ ${dishes}${items.length>12?'\nดูรายการที่เหลือ�
 1) กดยืนยันตรวจสลิป
 2) กดยืนยันเริ่มปรุง ↓↓↓
 https://order.gogetpasta-th.workers.dev/`
- ctx.waitUntil(lineSend25(env,{to:env.LINE_GROUP_ID,messages:[{type:'text',text}]}))
+ const messages=[]
+ let text=header
+ for(const [n,a,t,m] of items){
+   const note=(m||'').trim().replace(/\s+/g,' ')
+   const dish='■ '+n+' × '+a.slice(0,90)+(t?' · '+t.slice(0,90):'')+(note?'\n  ★ '+note:'')
+   if(text.length+dish.length+footer.length+1>4900){
+     if(messages.length===4){text+='\nดูรายการที่เหลือในคิวครัว';break}
+     messages.push({type:'text',text})
+     text='#P'+String(id).padStart(3,'0')+' (ต่อ)\n'
+   }
+   text+=(text.endsWith('\n')?'':'\n')+dish
+ }
+ messages.push({type:'text',text:text+footer})
+ ctx.waitUntil(lineSend25(env,{to:env.LINE_GROUP_ID,messages}))
 }
