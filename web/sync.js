@@ -17,7 +17,7 @@ if(id)ids.add(id)
 if(/^(false|0)$/i.test(on))return null
 function flag(v,key){if(!/^(true|false|0|1|)$/i.test(v))throw Error(key+' ใช้ TRUE หรือ FALSE แถว '+(i+2));return /^(true|1)$/i.test(v)}
 // Preserve the original Google Sheets row order; no ordering column is needed.
-let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:esc(desc),rec:flag(rec,'Recommended'),out:flag(out,'SoldOut')}
+let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:desc.split(/<br\s*\/?>|\r\n?|\n/i).map(esc).join('<br>'),rec:flag(rec,'Recommended'),out:flag(out,'SoldOut')}
 if(!a||!/^\d{1,6}$/.test(p)||! /^(true|1)$/i.test(on)||url&&!/^https:\/\/[^\s]+$/i.test(url))throw Error('ตรวจชื่อ ราคาเต็มบาท ลิงก์รูป และ TRUE/FALSE แถว '+(i+2))
 let prep=opts.pop()||"15";if(!/^[1-9]\d?$/.test(prep))throw Error("PrepMin ต้องเป็น 1–99 นาที");let groups=opts.map((v,j)=>v?{label:['เส้น','ซอส','โปรตีน','ท็อปปิ้ง'][j],values:v.split('|').map(x=>{let m=x.trim().match(/^([^+]+?)(?:\+(\d{1,5}))?$/);if(!m)throw Error('ตรวจตัวเลือกแถว '+(i+2));return [esc(m[1]),Number(m[2]||0)]})}:null).filter(Boolean)
 if(flag(hot,'SpicyLevel'))groups.push({label:'ระดับความเผ็ด',values:['เผ็ดปกติ','ไม่เผ็ด','เผ็ดน้อย','เผ็ดมาก'].map(x=>[x,0])})
