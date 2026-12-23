@@ -76,7 +76,9 @@ function pickup19(h,now,prep){
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
  const begin=h.allDay?0:at(h.open),stop=h.allDay?day:at(h.close)
  const min=Math.floor(now/60000)*60000+420000,limit=base+day*2,slots=new Set()
+ const isOpen=t=>h.weekdays?.[new Date(t+25200000).getUTCDay()]!==false
  for(const d of [-1,0,1]){
+   if(!isOpen(base+d*day))continue
    const start=base+d*day+begin,last=base+d*day+stop+(stop<begin?day:0)
    const first=start+(h.allDay?0:step)
    if(last<first||last<min)continue
@@ -84,7 +86,7 @@ function pickup19(h,now,prep){
    for(let t=first;t<=last&&t<limit;t+=step)if(t>=min)slots.add(t)
    if(last<limit)slots.add(last)
  }
- return [...slots].sort((a,b)=>a-b)
+ return [...slots].filter(isOpen).sort((a,b)=>a-b)
 }
 let shopHours=null
 function times(){
@@ -99,8 +101,15 @@ function times(){
    group.append(new Option(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.',String(t)))
  }
  const hours=h?(h.allDay?'24 ชั่วโมง':h.open+'–'+h.close+' น.'):''
- const label=!h?'กำลังตรวจสอบเวลาเปิดร้าน':!h.enabled?'พักรับออเดอร์ชั่วคราว':!ok?'ไม่มีรอบรับที่ว่าง':dates[0]>=tomorrow?'สั่งล่วงหน้าสำหรับพรุ่งนี้ได้':'เลือกวันรับได้วันนี้หรือพรุ่งนี้'
- el('availability').textContent=label+(hours?' · '+hours:'')
+ const closedToday=h?.weekdays?.[new Date(now+25200000).getUTCDay()]===false
+ const closedTomorrow=h?.weekdays?.[new Date(tomorrow+25200000).getUTCDay()]===false
+ const label=!h?'กำลังตรวจสอบเวลาเปิดร้าน':!h.enabled?'พักรับออเดอร์ชั่วคราว'
+   :closedToday&&closedTomorrow?'ร้านปิดวันนี้และพรุ่งนี้'
+   :!ok?'ไม่มีรอบรับที่ว่าง'
+   :closedToday?'วันนี้ร้านปิด · สั่งล่วงหน้ารับพรุ่งนี้ได้'
+   :dates[0]>=tomorrow?'สั่งล่วงหน้าสำหรับพรุ่งนี้ได้'
+   :closedTomorrow?'รับได้วันนี้ · พรุ่งนี้ร้านปิด':'เลือกวันรับได้วันนี้หรือพรุ่งนี้'
+ el('availability').textContent=label+(ok?' · '+hours:'')
  el('availability').style.color=ok?'#216149':'#9b4116'
  if(!ok)slot.add(new Option(label,''))
  if(dates.includes(+old))slot.value=old

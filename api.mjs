@@ -4,7 +4,9 @@ function pickup19(h,now,prep){
  const at=s=>(Number(s.slice(0,2))*60+Number(s.slice(3)))*60000
  const begin=h.allDay?0:at(h.open),stop=h.allDay?day:at(h.close)
  const min=Math.floor(now/60000)*60000+420000,limit=base+day*2,slots=new Set()
+ const isOpen=t=>h.weekdays?.[new Date(t+25200000).getUTCDay()]!==false
  for(const d of [-1,0,1]){
+   if(!isOpen(base+d*day))continue
    const start=base+d*day+begin,last=base+d*day+stop+(stop<begin?day:0)
    const first=start+(h.allDay?0:step)
    if(last<first||last<min)continue
@@ -12,7 +14,7 @@ function pickup19(h,now,prep){
    for(let t=first;t<=last&&t<limit;t+=step)if(t>=min)slots.add(t)
    if(last<limit)slots.add(last)
  }
- return [...slots].sort((a,b)=>a-b)
+ return [...slots].filter(isOpen).sort((a,b)=>a-b)
 }
 const enc=new TextEncoder(),shop='@store'
 async function hash(pass,salt){
@@ -74,7 +76,9 @@ if(op==='saveHours'){
  const {enabled,open,close,allDay}=JSON.parse(raw).hours||{}
  const valid=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)
  if(typeof enabled!=='boolean'||typeof allDay!=='boolean'||(!allDay&&(!valid(open)||!valid(close)||open===close)))return fail('กรุณาเลือกเวลาเปิดและปิดที่ต่างกัน')
- const hours={enabled,allDay,open:valid(open)?open:'',close:valid(close)?close:''}
+ const {weekdays=(await getHours()).weekdays??Array(7).fill(true)}=JSON.parse(raw).hours
+ if(!Array.isArray(weekdays)||weekdays.length!==7||weekdays.some(v=>typeof v!=='boolean'))return fail('กรุณาตรวจสอบวันเปิดทำการ')
+ const hours={enabled,allDay,weekdays,open:valid(open)?open:'',close:valid(close)?close:''}
  await run("INSERT OR REPLACE INTO config VALUES('hours',?)",JSON.stringify(hours))
  return json({hours})
 }
@@ -205,6 +209,7 @@ sum+=n*u;prep=Math.max(prep,d[5])}
 let start=pick-prep*60000
 const hours=await getHours(),stamp=Date.now()
 if(!hours.enabled)return fail('ขณะนี้ร้านปิดรับออเดอร์')
+if(hours.weekdays?.[new Date(pick+25200000).getUTCDay()]===false)return fail('ร้านปิดในวันนัดรับนี้ กรุณาเลือกวันรับใหม่')
 if(pick<stamp+300000||![stamp,stamp-60000].some(t=>pickup19(hours,t,prep).includes(pick)))return fail('กรุณาเลือกเวลารับใหม่ภายในวันนี้หรือพรุ่งนี้')
 start=Math.max(stamp,start)
 if(sum<=0)return fail('กรุณาตรวจยอดและเลือกเวลารับใหม่')

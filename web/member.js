@@ -108,14 +108,22 @@ const kitchen=(()=>{
  prefs.insertAdjacentHTML('afterbegin',`<form class="order" id="hours14" style="margin:14px 0">
  <h2>เวลาเปิด–ปิดร้าน</h2>
  <label><input style="width:auto" type="checkbox" id="accept14"> เปิดรับออเดอร์ รวมถึงสั่งล่วงหน้าก่อนร้านเปิด</label>
+ <fieldset style="min-width:0;margin:16px 0;border:1px solid #d6c9df;border-radius:14px;padding:12px">
+ <legend style="font-weight:700;color:#674578">วันเปิดทำการประจำสัปดาห์</legend>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px">
+ ${['จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์','อาทิตย์'].map((day,i)=>`<label style="display:flex;align-items:center;gap:8px;padding:10px 8px;background:#f5f1f8;border-radius:10px;cursor:pointer"><input type="checkbox" id="weekday${(i+1)%7}" style="width:20px;height:20px;margin:0;accent-color:#674578">${day}</label>`).join('')}
+ </div>
+ <small>ติ๊กวันที่รับอาหารได้ มีผลทุกสัปดาห์ วันหยุดยังสั่งล่วงหน้ารับวันพรุ่งนี้ได้หากร้านเปิด ออเดอร์เดิมยังอยู่ในคิว</small>
+ </fieldset>
  <p><label><input style="width:auto" type="checkbox" id="all14"> เปิด 24 ชั่วโมง</label></p>
  <div class="row12"><label>เปิด <input type="time" required id="open14"></label>
  <label>ปิด <input type="time" required id="close14"></label></div>
- <p>เริ่มนัดรับหลังเปิดร้าน 15 นาที ระหว่างวันมีรอบด่วนประมาณ 7 นาที ใช้ทุกวันตามเวลาไทย • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
+ <p>เริ่มนัดรับหลังเปิดร้าน 15 นาที ระหว่างวันมีรอบด่วนประมาณ 7 นาที ใช้เวลาไทยในวันที่เลือก • ถ้าเวลาปิดเร็วกว่าเวลาเปิด ร้านจะปิดวันถัดไป</p>
  <p>เอาเครื่องหมายเปิดรับออเดอร์ออกเพื่อพักรับชั่วคราว ออเดอร์เดิมยังดำเนินการต่อได้</p>
  <button>บันทึกเวลาร้าน</button> <span role="status" id="result14"></span></form>`)
  host.append(prefs)
  function populate(h){
+   for(let i=0;i<7;i++)el('weekday'+i).checked=h.weekdays?.[i]!==false
    el('accept14').checked=h.enabled;el('all14').checked=h.allDay
    el('open14').value=h.open;el('close14').value=h.close
    el('all14').onchange();el('result14').textContent=''
@@ -126,7 +134,7 @@ const kitchen=(()=>{
    const button=e.target.querySelector('button'),status=el('result14')
    button.disabled=true;status.textContent='กำลังบันทึก…'
    try{
-     const x=await api('saveHours',{staff:true,hours:{enabled:el('accept14').checked,allDay:el('all14').checked,open:el('open14').value,close:el('close14').value}})
+     const x=await api('saveHours',{staff:true,hours:{weekdays:Array.from({length:7},(_,i)=>el('weekday'+i).checked),enabled:el('accept14').checked,allDay:el('all14').checked,open:el('open14').value,close:el('close14').value}})
      if(!x.hours)throw Error('กรุณาอัปเดต api.mjs')
      shopHours=x.hours;times();status.textContent='บันทึกแล้ว · '+el('availability').textContent
    }catch(e){status.textContent=e.message}finally{button.disabled=false}
