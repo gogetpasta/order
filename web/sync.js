@@ -1,6 +1,32 @@
 const headers=['NameTH','NameEN','Price','ImageURL','Available','Pasta','Sauce','Protein','Topping','PrepMin','MenuID','Category','Description','Recommended','SpicyLevel','SoldOut']
 const sample=[headers,...data.map(([a,b,p],i)=>[a,b,p,'','TRUE',i===3?'เพนเน|สปาเกตตี':'สปาเกตตี|เพนเน','','','ไม่เพิ่ม|ชีส+20',15,'M00'+(i+1),'พาสต้า',['เบคอนและพริกไทยดำ','ซอสเนื้อและมะเขือเทศ','กุ้ง กระเทียม และพริกแห้ง','ครีมเห็ดหอมทรัฟเฟิล'][i],i===0,i===2,false]),['จัดพาสต้าของคุณ','Build your own',99,'','TRUE','สปาเกตตี|เพนเน','มะเขือเทศ|ครีม+10','ไม่เพิ่ม|เบคอน+30|กุ้ง+50','ไม่เพิ่ม|ชีส+20',15,'M005','เลือกเอง','เลือกเส้น ซอส และเครื่องได้ตามชอบ',false,true,false]].map(r=>r.join('\t')).join('\n')
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+// Only emit known inline elements. Never copy raw attributes from Sheets.
+function menuDescription(raw){
+ const stack=[],out=[]
+ const close=()=>out.push('</'+stack.pop().tag+'>')
+ for(const token of raw.split(/(<[^<>\r\n]*>|\r\n?|\n)/)){
+   if(!token)continue
+   if(/^(?:<br\s*\/?>|\r\n?|\n)$/i.test(token)){out.push('<br>');continue}
+   const simple=token.match(/^<(\/?)(strong|b|i|em|u|s|del|strike|mark|small|sub|sup|span|font)\s*>$/i)
+   const color=token.match(/^<span\s+style\s*=\s*(['"])\s*color\s*:\s*([a-z]+|#[a-f0-9]{3}(?:[a-f0-9]{3})?)\s*;?\s*\1\s*>$/i)
+     ||token.match(/^<font\s+color\s*=\s*(['"]?)([a-z]+|#[a-f0-9]{3}(?:[a-f0-9]{3})?)\1\s*>$/i)
+   if(!simple&&!color){out.push(esc(token));continue}
+   const name=simple?simple[2].toLowerCase():token.slice(1,5).toLowerCase()
+   if(simple?.[1]){
+     if(stack.at(-1)?.name===name)close()
+     else out.push(esc(token))
+     continue
+   }
+   if(stack.length>=12){out.push(esc(token));continue}
+   const tag=({font:'span',strike:'s',small:'span'})[name]||name
+   const style=color?' style="color:'+color[2]+'"':name==='small'?' style="font-size:smaller"':''
+   out.push('<'+tag+style+'>')
+   stack.push({name,tag})
+ }
+ while(stack.length)close()
+ return out.join('')
+}
 function parse(raw){
 let sep=raw.split('\n')[0].includes('\t')?'\t':',',lines=[],row=[],s='',q=false
 for(let i=0;i<=raw.length;i++){let c=raw[i]??'\n'
@@ -17,7 +43,7 @@ if(id)ids.add(id)
 if(/^(false|0)$/i.test(on))return null
 function flag(v,key){if(!/^(true|false|0|1|)$/i.test(v))throw Error(key+' ใช้ TRUE หรือ FALSE แถว '+(i+2));return /^(true|1)$/i.test(v)}
 // Preserve the original Google Sheets row order; no ordering column is needed.
-let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:desc.split(/<br\s*\/?>|\r\n?|\n/i).map(esc).join('<br>'),rec:flag(rec,'Recommended'),out:flag(out,'SoldOut')}
+let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:menuDescription(desc),rec:flag(rec,'Recommended'),out:flag(out,'SoldOut')}
 if(!a||!/^\d{1,6}$/.test(p)||! /^(true|1)$/i.test(on)||url&&!/^https:\/\/[^\s]+$/i.test(url))throw Error('ตรวจชื่อ ราคาเต็มบาท ลิงก์รูป และ TRUE/FALSE แถว '+(i+2))
 let prep=opts.pop()||"15";if(!/^[1-9]\d?$/.test(prep))throw Error("PrepMin ต้องเป็น 1–99 นาที");let groups=opts.map((v,j)=>v?{label:['เส้น','ซอส','โปรตีน','ท็อปปิ้ง'][j],values:v.split('|').map(x=>{let m=x.trim().match(/^([^+]+?)(?:\+(\d{1,5}))?$/);if(!m)throw Error('ตรวจตัวเลือกแถว '+(i+2));return [esc(m[1]),Number(m[2]||0)]})}:null).filter(Boolean)
 if(flag(hot,'SpicyLevel'))groups.push({label:'ระดับความเผ็ด',values:['เผ็ดปกติ','ไม่เผ็ด','เผ็ดน้อย','เผ็ดมาก'].map(x=>[x,0])})
