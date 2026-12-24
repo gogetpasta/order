@@ -7,6 +7,17 @@ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('activ
 visibility();draw();scrollTo(0,0)}
 // Thai calendar date, independent of the browser's configured time zone.
 const thaiDay=t=>new Date(t+25200000).toISOString().slice(0,10)
+const latePickupColor='#c01825'
+setInterval(()=>{
+ if(view!==2)return
+ const now=Date.now()
+ desk.querySelectorAll('.compactPickup[data-pick]').forEach(node=>{
+  if(now>Number(node.dataset.pick)){
+   node.style.color=latePickupColor
+   node.removeAttribute('data-pick')
+  }
+ })
+},1000)
 function card(o){
  const {s,id,pick,sum}=o,k=view===2
  const btn=(v,t,alt=false)=>'<button class="'+(alt?'soft':'')+'" onclick="act('+id+','+v+')">'+t+'</button>'
@@ -28,7 +39,7 @@ function card(o){
     return '<div class="compactDish"><b>■ '+n+' × '+itemText(a)+'</b>'+(opts?'<div class="compactOpts">'+esc(opts)+'</div>':'')+(m?'<div class="compactNote">หมายเหตุ · '+itemText(m)+'</div>':'')+'</div>'
   }).join('')
   return '<div class="order compactOrder"><div class="compactHead"><h2>'+code(o)+'</h2><span class="compactStatus '+(s>=3&&s<=6?'compactDone':'')+'">● '+(s===1?'รอตรวจยอดเงินเข้า':labels[s])+'</span></div>'+
-   '<div class="compactPickupRow"><div class="compactPickup '+(today?'pickupToday':'')+'"><div>'+pickupLabel+'</div><b class="compactPickupTime">'+clock(pick)+' น.</b></div><div class="compactCustomer"><b>'+esc(o.customer||'สมาชิก')+'</b><small>฿'+sum+'</small></div></div>'+
+   '<div class="compactPickupRow"><div class="compactPickup '+(today?'pickupToday':'')+'" data-pick="'+Number(pick)+'" style="color:'+(now>pick?latePickupColor:'')+'"><div>'+pickupLabel+'</div><b class="compactPickupTime">'+clock(pick)+' น.</b></div><div class="compactCustomer"><b>'+esc(o.customer||'สมาชิก')+'</b><b style="display:block;margin-top:3px">฿'+sum+'</b></div></div>'+
    '<div class="compactItems">'+dishes+'</div><div class="compactControls">'+controls+'</div><div class="compactFooter"><details class="compactDetails" data-order="'+id+'"><summary>รายละเอียดออเดอร์</summary><div>โทร. '+esc(o.phone||'')+'<br>สั่งเมื่อ '+dt(o.created)+'</div></details>'+cancel+'</div></div>'
  }
  if(s===0)controls='<p>ยังไม่ต้องชำระเงิน รอพนักงานยืนยันเวลารับ</p>'
