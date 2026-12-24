@@ -345,11 +345,7 @@ function notify25(env,ctx,id,pick,items,sum,customer,phone){
 
 ยอดรวม ฿${sum}
 
-รอตรวจเงินเข้า...
-
-1) กดยืนยันตรวจสลิป
-2) กดยืนยันเริ่มปรุง ↓↓↓
-https://order.gogetpasta-th.workers.dev/`
+รอตรวจเงินเข้า...`
  const messages=[]
  let text=header
  for(const [n,a,t,m] of items){
