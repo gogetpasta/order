@@ -203,7 +203,17 @@ for(let [n,a,t,m,u,i,opts,menuID] of items){
 let d=menuID?catalog.find(x=>x[6].id===menuID):catalog[i]
 if(!d||d[6].out||d[6].id!==(menuID||''))return fail('เมนูหมดหรือมีการเปลี่ยนแปลง กรุณาโหลดหน้าใหม่')
 if(!d||!Number.isInteger(i)||!Array.isArray(opts)||opts.length!==d[4].length||typeof m!=='string'||m.length>600||/[<>]/.test(m)||!Number.isInteger(n)||n<1||n>99)return fail('ตรวจสอบรายการใหม่')
-let selections=d[4].map((g,j)=>g.values[opts[j]])
+let selections=[]
+for(const [j,g] of d[4].entries()){
+ const choice=opts[j]
+ const keys=g.label==='ท็อปปิ้ง'&&Array.isArray(choice)?choice:[choice]
+ if(keys.length>g.values.length||new Set(keys).size!==keys.length)return fail('ตรวจสอบท็อปปิ้งใหม่')
+ for(const k of keys){
+  if(!Number.isInteger(k)||k<0||k>=g.values.length)return fail('ตรวจสอบตัวเลือกใหม่')
+  selections.push(g.values[k])
+ }
+ if(g.label==='ท็อปปิ้ง'&&keys.length>toppingLimit(g,keys))return fail('เลือกท็อปปิ้งเกินจำนวนที่กำหนด กรุณาตรวจสอบเมนูอีกครั้ง')
+}
 if(d[0]!==a||selections.map(v=>v[0]).join(' · ')!==t||selections.reduce((x,v)=>x+v[1],d[2])!==u)return fail('เมนูหรือราคาเปลี่ยน กรุณาโหลดเมนูใหม่')
 sum+=n*u;prep=Math.max(prep,d[5])}
 let start=pick-prep*60000
@@ -361,3 +371,4 @@ function notify25(env,ctx,id,pick,items,sum,customer,phone){
  messages.push({type:'text',text:text+footer})
  ctx.waitUntil(lineSend25(env,{to:env.LINE_GROUP_ID,messages}))
 }
+

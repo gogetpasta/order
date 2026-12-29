@@ -1,4 +1,4 @@
-const headers=['NameTH','NameEN','Price','ImageURL','Available','Pasta','Sauce','Protein','Topping','PrepMin','MenuID','Category','Description','Recommended','SpicyLevel','SoldOut']
+const headers=['NameTH','NameEN','Price','ImageURL','Available','Pasta','Sauce','Protein','Topping','PrepMin','MenuID','Category','Description','Recommended','SpicyLevel','SoldOut','ToppingLimit']
 const sample=[headers,...data.map(([a,b,p],i)=>[a,b,p,'','TRUE',i===3?'เพนเน|สปาเกตตี':'สปาเกตตี|เพนเน','','','ไม่เพิ่ม|ชีส+20',15,'M00'+(i+1),'พาสต้า',['เบคอนและพริกไทยดำ','ซอสเนื้อและมะเขือเทศ','กุ้ง กระเทียม และพริกแห้ง','ครีมเห็ดหอมทรัฟเฟิล'][i],i===0,i===2,false]),['จัดพาสต้าของคุณ','Build your own',99,'','TRUE','สปาเกตตี|เพนเน','มะเขือเทศ|ครีม+10','ไม่เพิ่ม|เบคอน+30|กุ้ง+50','ไม่เพิ่ม|ชีส+20',15,'M005','เลือกเอง','เลือกเส้น ซอส และเครื่องได้ตามชอบ',false,true,false]].map(r=>r.join('\t')).join('\n')
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 // Only emit known inline elements. Never copy raw attributes from Sheets.
@@ -37,7 +37,7 @@ let keys=lines.shift()||[]
 if(q||!['NameTH','Price','ImageURL','Available'].every(k=>keys.includes(k)))throw Error('ตรวจหัวตารางให้ตรงกับตัวอย่าง')
 let ids=new Set();return lines.map((r,i)=>{
 let [a,b,p,url,on,...opts]=headers.map(k=>r[keys.indexOf(k)]||'')
-let [id,cat,desc,rec,hot,out]=opts.splice(5)
+let [id,cat,desc,rec,hot,out,limit]=opts.splice(5)
 if(id&&ids.has(id))throw Error('MenuID ซ้ำ แถว '+(i+2))
 if(id)ids.add(id)
 if(/^(false|0)$/i.test(on))return null
@@ -46,9 +46,22 @@ function flag(v,key){if(!/^(true|false|0|1|)$/i.test(v))throw Error(key+' ใช
 let meta={id:esc(id),cat:esc(cat||'อื่น ๆ'),desc:menuDescription(desc),rec:flag(rec,'Recommended'),out:flag(out,'SoldOut')}
 if(!a||!/^\d{1,6}$/.test(p)||! /^(true|1)$/i.test(on)||url&&!/^https:\/\/[^\s]+$/i.test(url))throw Error('ตรวจชื่อ ราคาเต็มบาท ลิงก์รูป และ TRUE/FALSE แถว '+(i+2))
 let prep=opts.pop()||"15";if(!/^[1-9]\d?$/.test(prep))throw Error("PrepMin ต้องเป็น 1–99 นาที");let groups=opts.map((v,j)=>v?{label:['เส้น','ซอส','โปรตีน','ท็อปปิ้ง'][j],values:v.split('|').map(x=>{let m=x.trim().match(/^([^+]+?)(?:\+(\d{1,5}))?$/);if(!m)throw Error('ตรวจตัวเลือกแถว '+(i+2));return [esc(m[1]),Number(m[2]||0)]})}:null).filter(Boolean)
+const topping=groups.find(g=>g.label==='ท็อปปิ้ง')
+if(topping&&limit){
+ const match=limit.match(/^(\d+)(?:\s*\|\s*([^|:]+?)\s*:\s*(\d+))?$/)
+ if(!match||!Number.isSafeInteger(+match[1])||(match[2]&&(!Number.isSafeInteger(+match[3])||+match[3]<+match[1])))throw Error('ตรวจ ToppingLimit แถว '+(i+2))
+ topping.max=+match[1]
+ if(match[2]){
+  topping.extra=esc(match[2].trim())
+  topping.total=+match[3]
+ }
+}
 if(flag(hot,'SpicyLevel'))groups.push({label:'ระดับความเผ็ด',values:['เผ็ดปกติ','ไม่เผ็ด','เผ็ดน้อย','เผ็ดมาก'].map(x=>[x,0])})
 return [esc(a),esc(b),Number(p),url,groups,+prep,meta]
 }).filter(Boolean)}
+function toppingLimit(g,keys){
+ return g.extra&&keys.some(k=>g.values[k][0].trim()===g.extra)?g.total:(g.max??Infinity)
+}
 function paint(list){
 data=list;rows=[];render();times()
 let cats=[...new Set(data.map(d=>d[6].cat))]
@@ -63,9 +76,20 @@ return '<article '+(meta.out?'class="unavailable"':'onclick="custom('+i+')"')+'>
 function custom(i){
 if(data[i][6].out)return;n=1;let groups=data[i][4]
 show(data[i][0],(data[i][6].desc?'<p>'+data[i][6].desc+'</p>':'')+groups.map(choices19).join('')+'<label>หมายเหตุ<textarea id="note" maxlength="100"></textarea></label><div class="qty"><button onclick="count(-1)">−</button><b id="num">1</b><button onclick="count(1)">+</button></div><button class="wide" id="put"></button>')
-let unit,t
-window.count=v=>{n=Math.max(1,n+v);let choices=groups.map((g,j)=>g.values[+el('opt'+j).value]);unit=choices.reduce((x,y)=>x+y[1],data[i][2]);t=choices.map(x=>x[0]).join(' · ');el('num').textContent=n;el('put').textContent='เพิ่มลงตะกร้า · ฿'+unit*n}
-count(0);el('put').onclick=()=>{rows.push({i,n,t,unit,id:data[i][6].id,dish:data[i][0],opts:groups.map((g,j)=>+el('opt'+j).value),m:el('note').value.trim()});pop.close();render()}
+let unit,t,opts
+window.count=v=>{n=Math.max(1,n+v);opts=groups.map((g,j)=>g.label==='ท็อปปิ้ง'?[...el('opt'+j).querySelectorAll('input:checked')].map(x=>Number(x.value)):+el('opt'+j).value)
+groups.forEach((g,j)=>{
+ if(g.label!=='ท็อปปิ้ง')return
+ const box=el('opt'+j),keys=opts[j]
+ box.querySelector('legend b').textContent='ท็อปปิ้ง · เลือกแล้ว '+keys.length+(g.max==null?' อย่าง':'/'+toppingLimit(g,keys))
+ for(const input of box.querySelectorAll('input')){
+  const next=keys.concat(+input.value)
+  input.disabled=!input.checked&&next.length>toppingLimit(g,next)
+  input.parentElement.style.opacity=input.disabled?'0.45':'1'
+ }
+})
+let choices=opts.flatMap((key,j)=>[key].flat().map(k=>groups[j].values[k]));unit=choices.reduce((x,y)=>x+y[1],data[i][2]);t=choices.map(x=>x[0]).join(' · ');el('num').textContent=n;el('put').textContent='เพิ่มลงตะกร้า · ฿'+unit*n}
+count(0);el('put').onclick=()=>{rows.push({i,n,t,unit,id:data[i][6].id,dish:data[i][0],opts,m:el('note').value.trim()});pop.close();render()}
 }
 const original=data.map(x=>x[0]),statusBox=el('statusBox'),source=el('source')
 async function copyText(v){try{await navigator.clipboard.writeText(v);statusBox.textContent='คัดลอกแล้ว'}catch{el('paste').value=v;el('paste').select();statusBox.textContent='เลือกข้อความแล้ว กดคัดลอกได้เลย'}}
@@ -114,6 +138,7 @@ function pasta19(name){
  return '<svg aria-hidden="true" viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="#9a5112" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg>'
 }
 function choices19(g,j){
+ if(g.label==='ท็อปปิ้ง')return '<fieldset id="opt'+j+'" style="border:1px solid #ded4e6;border-radius:14px;margin:14px 0;padding:10px"><legend><b>ท็อปปิ้ง</b></legend><small>'+(g.max==null?'เลือกได้ไม่จำกัด':'เลือกได้สูงสุด '+g.max+' อย่าง')+(g.extra&&g.values.some(([v])=>v.trim()===g.extra)?' หรือ '+g.total+' อย่างเมื่อรวม'+g.extra:'')+'<br>ถ้าไม่เพิ่ม ให้เว้นว่าง</small>'+g.values.map(([v,p],k)=>!p&&/^(ไม่เพิ่ม|ไม่ใส่|ไม่มี|ไม่เอา|ไม่รับ|none|-)(ท็อปปิ้ง|ท็อปปิง|topping)?$/i.test(v.replace(/\s/g,''))?'':'<label style="display:flex;align-items:center;gap:10px;min-height:44px;margin:0"><input type="checkbox" style="width:20px;height:20px;margin:0;accent-color:#674578" value="'+k+'" onchange="count(0)">'+v+(p?' +฿'+p:'')+'</label>').join('')+'</fieldset>'
  if(g.label!=='เส้น')return '<label>'+g.label+'<select id="opt'+j+'" onchange="count(0)">'+g.values.map(([v,p],k)=>'<option value="'+k+'">'+v+(p?' +฿'+p:'')+'</option>').join('')+'</select></label>'
  return '<b>เลือกเส้น</b><input type="hidden" id="opt'+j+'" value="0"><div class="pasta19">'+g.values.map(([v,p],k)=>'<button type="button" aria-pressed="'+(k===0)+'" onclick="choose19(this,'+j+','+k+')">'+pasta19(v)+'<span>'+v+(p?' +฿'+p:'')+'</span></button>').join('')+'</div>'
 }
@@ -122,3 +147,4 @@ function choose19(b,j,k){
  for(const x of b.parentElement.children)x.setAttribute('aria-pressed',String(x===b))
  count(0)
 }
+
